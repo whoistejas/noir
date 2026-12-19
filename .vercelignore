@@ -1,0 +1,5 @@
+.env
+.env.example
+server.js
+.git
+node_modules
