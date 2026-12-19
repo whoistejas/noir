@@ -205,10 +205,12 @@
     return s;
   }
 
-  /* ---------- Real-Time Cloud + Multi-Tab Sync Engine ---------- */
+  /* ---------- Real-Time Cloud + Multi-Tab Sync Engine (Race-Free) ---------- */
   const syncChannel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("noir_sync") : null;
   let syncPushTimer = null;
   let syncInFlight = false;
+  let dirtySync = false;
+  let pushQueued = false;
 
   function setSyncPill(text, color = "#888") {
     const el = document.getElementById("sync-status-pill");
@@ -219,6 +221,8 @@
 
   function applyRemoteState(remoteState) {
     if (!remoteState || typeof remoteState !== "object") return;
+    // Never clobber unsaved local edits
+    if (dirtySync || syncInFlight || syncPushTimer) return;
     state = remoteState;
     state.theme = "dark";
     state.palette = "mono";
@@ -227,44 +231,73 @@
       localStorage.setItem(ASTRA_STORAGE_KEY, JSON.stringify(state));
     } catch (_) {}
     updateBadges();
-    // Avoid disrupting an open modal form while the user is typing
     const modalOpen = !document.getElementById("modal-backdrop")?.hidden;
     if (!modalOpen) renderView();
   }
 
-  async function pushCloudSync() {
-    if (syncInFlight) return;
+  async function pushCloudSync({ keepalive = false } = {}) {
+    clearTimeout(syncPushTimer);
+    syncPushTimer = null;
+    if (syncInFlight) {
+      pushQueued = true;
+      return;
+    }
     syncInFlight = true;
     setSyncPill("● Saving…", "#d4d4d4");
+    const snapshot = JSON.stringify({ state });
     try {
       const res = await fetch("/api/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ state }),
+        body: snapshot,
+        keepalive,
       });
       if (!res.ok) throw new Error(`Sync HTTP ${res.status}`);
+      const ack = await res.json().catch(() => ({}));
+      if (!pushQueued) {
+        if (ack.rev) state._rev = Number(ack.rev);
+        if (ack.updatedAt) state._updatedAt = Number(ack.updatedAt);
+        dirtySync = false;
+        try { localStorage.setItem(ASTRA_STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+      }
       setSyncPill("● Synced", "#22c55e");
     } catch (_) {
-      setSyncPill("● Local only", "#888");
+      // Keep dirtySync true so the next save or focus retry pushes it!
+      setSyncPill("● Retrying…", "#f59e0b");
     } finally {
       syncInFlight = false;
+      if (pushQueued) {
+        pushQueued = false;
+        pushCloudSync();
+      }
     }
   }
 
   async function pullCloudSync() {
-    if (syncInFlight) return;
+    if (syncInFlight || dirtySync || syncPushTimer) return;
     try {
-      const res = await fetch("/api/sync", { cache: "no-store" });
+      const res = await fetch(`/api/sync?t=${Date.now()}`, { cache: "no-store" });
       if (!res.ok) {
         setSyncPill("● Local only", "#888");
         return;
       }
       const data = await res.json();
+      if (syncInFlight || dirtySync || syncPushTimer) return;
+      const localRev = Number(state._rev || 0);
+      const remoteRev = Number(data.rev || 0);
       const localTs = Number(state._updatedAt || 0);
-      if (data.exists && data.state && Number(data.updatedAt || 0) > localTs) {
+      const remoteTs = Number(data.updatedAt || 0);
+
+      const remoteIsNewer =
+        data.exists &&
+        data.state &&
+        (remoteRev > localRev || (remoteRev === localRev && remoteTs > localTs));
+
+      if (remoteIsNewer) {
         applyRemoteState(data.state);
         setSyncPill("● Synced", "#22c55e");
-      } else if (!data.exists && localTs > 0) {
+      } else if (!data.exists && (state.targets.length || state.vault.length || state.curiosity.length || state.projects.length || localTs > 0)) {
+        dirtySync = true;
         await pushCloudSync();
       } else {
         setSyncPill("● Synced", "#22c55e");
@@ -277,14 +310,20 @@
   if (syncChannel) {
     syncChannel.onmessage = (e) => {
       const incoming = e.data;
-      if (incoming && Number(incoming._updatedAt || 0) > Number(state._updatedAt || 0)) {
+      if (!incoming || dirtySync || syncInFlight) return;
+      const remoteRev = Number(incoming._rev || 0);
+      const localRev = Number(state._rev || 0);
+      if (remoteRev > localRev || (remoteRev === localRev && Number(incoming._updatedAt || 0) > Number(state._updatedAt || 0))) {
         applyRemoteState(incoming);
       }
     };
   }
 
   function saveState({ skipSync = false } = {}) {
-    if (!skipSync) state._updatedAt = Date.now();
+    if (!skipSync) {
+      state._updatedAt = Date.now();
+      dirtySync = true;
+    }
     try {
       localStorage.setItem(ASTRA_STORAGE_KEY, JSON.stringify(state));
     } catch (_) {
@@ -294,9 +333,14 @@
     if (!skipSync) {
       try { syncChannel?.postMessage(state); } catch (_) {}
       clearTimeout(syncPushTimer);
-      syncPushTimer = setTimeout(pushCloudSync, 400);
+      syncPushTimer = setTimeout(() => pushCloudSync(), 120);
     }
   }
+
+  // Flush any pending save before tab closes or goes background
+  window.addEventListener("pagehide", () => {
+    if (dirtySync) pushCloudSync({ keepalive: true });
+  });
 
   function uid(prefix = "id") {
     return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -2762,12 +2806,18 @@
   initRandomLetterSwapNav();
   initOptionWheel();
 
-  // Start real-time sync loop (pull immediately, on tab focus, and every 4s)
+  // Start real-time sync loop (pull immediately, retry dirty saves, flush on hide)
   pullCloudSync();
   setInterval(() => {
-    if (document.visibilityState === "visible") pullCloudSync();
-  }, 4000);
+    if (dirtySync && !syncInFlight) pushCloudSync();
+    else if (document.visibilityState === "visible") pullCloudSync();
+  }, 3000);
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") pullCloudSync();
+    if (document.visibilityState === "hidden" && dirtySync) {
+      pushCloudSync({ keepalive: true });
+    } else if (document.visibilityState === "visible") {
+      if (dirtySync && !syncInFlight) pushCloudSync();
+      else pullCloudSync();
+    }
   });
 })();

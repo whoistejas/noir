@@ -125,12 +125,13 @@ const server = http.createServer(async (req, res) => {
     /* ---------- Local Cross-Tab / Cross-Device Sync Endpoint ---------- */
     const syncFile = path.join(ROOT, ".sync-state.json");
     if (pathname === "/api/sync" && req.method === "GET") {
-      if (!fs.existsSync(syncFile)) return sendJson(res, 200, { exists: false });
+      if (!fs.existsSync(syncFile)) return sendJson(res, 200, { exists: false, rev: 0, updatedAt: 0 });
       const raw = fs.readFileSync(syncFile, "utf8");
       const parsedState = raw ? JSON.parse(raw) : null;
-      if (!parsedState || typeof parsedState !== "object") return sendJson(res, 200, { exists: false });
+      if (!parsedState || typeof parsedState !== "object") return sendJson(res, 200, { exists: false, rev: 0, updatedAt: 0 });
       return sendJson(res, 200, {
         exists: true,
+        rev: Number(parsedState._rev || 0),
         updatedAt: Number(parsedState._updatedAt || 0),
         state: parsedState,
       });
@@ -139,10 +140,20 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req);
       const incoming = body && typeof body.state === "object" && body.state ? body.state : body;
       if (!incoming || typeof incoming !== "object") return sendJson(res, 400, { error: "Invalid state payload." });
-      const updatedAt = Number(incoming._updatedAt || Date.now());
-      incoming._updatedAt = updatedAt;
+      let prevRev = 0, prevTs = 0;
+      if (fs.existsSync(syncFile)) {
+        try {
+          const cur = JSON.parse(fs.readFileSync(syncFile, "utf8") || "{}");
+          prevRev = Number(cur._rev || 0);
+          prevTs = Number(cur._updatedAt || 0);
+        } catch (_) {}
+      }
+      const nextRev = prevRev + 1;
+      const nextTs = Math.max(Date.now(), prevTs + 1);
+      incoming._rev = nextRev;
+      incoming._updatedAt = nextTs;
       fs.writeFileSync(syncFile, JSON.stringify(incoming), "utf8");
-      return sendJson(res, 200, { ok: true, updatedAt });
+      return sendJson(res, 200, { ok: true, rev: nextRev, updatedAt: nextTs });
     }
 
     /* ---------- Backend AI Endpoints ---------- */
