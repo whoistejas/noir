@@ -205,13 +205,97 @@
     return s;
   }
 
-  function saveState() {
+  /* ---------- Real-Time Cloud + Multi-Tab Sync Engine ---------- */
+  const syncChannel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("noir_sync") : null;
+  let syncPushTimer = null;
+  let syncInFlight = false;
+
+  function setSyncPill(text, color = "#888") {
+    const el = document.getElementById("sync-status-pill");
+    if (!el) return;
+    el.textContent = text;
+    el.style.color = color;
+  }
+
+  function applyRemoteState(remoteState) {
+    if (!remoteState || typeof remoteState !== "object") return;
+    state = remoteState;
+    state.theme = "dark";
+    state.palette = "mono";
+    if (!state.streaks) state.streaks = createSeedState().streaks;
+    try {
+      localStorage.setItem(ASTRA_STORAGE_KEY, JSON.stringify(state));
+    } catch (_) {}
+    updateBadges();
+    // Avoid disrupting an open modal form while the user is typing
+    const modalOpen = !document.getElementById("modal-backdrop")?.hidden;
+    if (!modalOpen) renderView();
+  }
+
+  async function pushCloudSync() {
+    if (syncInFlight) return;
+    syncInFlight = true;
+    setSyncPill("● Saving…", "#d4d4d4");
+    try {
+      const res = await fetch("/api/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ state }),
+      });
+      if (!res.ok) throw new Error(`Sync HTTP ${res.status}`);
+      setSyncPill("● Synced", "#22c55e");
+    } catch (_) {
+      setSyncPill("● Local only", "#888");
+    } finally {
+      syncInFlight = false;
+    }
+  }
+
+  async function pullCloudSync() {
+    if (syncInFlight) return;
+    try {
+      const res = await fetch("/api/sync", { cache: "no-store" });
+      if (!res.ok) {
+        setSyncPill("● Local only", "#888");
+        return;
+      }
+      const data = await res.json();
+      const localTs = Number(state._updatedAt || 0);
+      if (data.exists && data.state && Number(data.updatedAt || 0) > localTs) {
+        applyRemoteState(data.state);
+        setSyncPill("● Synced", "#22c55e");
+      } else if (!data.exists && localTs > 0) {
+        await pushCloudSync();
+      } else {
+        setSyncPill("● Synced", "#22c55e");
+      }
+    } catch (_) {
+      setSyncPill("● Local only", "#888");
+    }
+  }
+
+  if (syncChannel) {
+    syncChannel.onmessage = (e) => {
+      const incoming = e.data;
+      if (incoming && Number(incoming._updatedAt || 0) > Number(state._updatedAt || 0)) {
+        applyRemoteState(incoming);
+      }
+    };
+  }
+
+  function saveState({ skipSync = false } = {}) {
+    if (!skipSync) state._updatedAt = Date.now();
     try {
       localStorage.setItem(ASTRA_STORAGE_KEY, JSON.stringify(state));
     } catch (_) {
       toast("Storage quota reached — export a backup.");
     }
     updateBadges();
+    if (!skipSync) {
+      try { syncChannel?.postMessage(state); } catch (_) {}
+      clearTimeout(syncPushTimer);
+      syncPushTimer = setTimeout(pushCloudSync, 400);
+    }
   }
 
   function uid(prefix = "id") {
@@ -240,7 +324,7 @@
     }, 2600);
   }
 
-  function applyAppearance(theme = state.theme, palette = state.palette) {
+  function applyAppearance(theme = state.theme, palette = state.palette, skipSync = false) {
     state.theme = theme;
     state.palette = palette;
     const root = document.getElementById("cb-root");
@@ -255,7 +339,7 @@
       moon.style.display = theme === "dark" ? "none" : "block";
       sun.style.display = theme === "dark" ? "block" : "none";
     }
-    saveState();
+    saveState({ skipSync });
   }
 
   function inActiveDomain(item) {
@@ -2671,10 +2755,19 @@
     });
   }
 
-  // Boot
-  applyAppearance(state.theme, state.palette);
+  // Boot (skipSync so a fresh device never overwrites cloud data before pulling!)
+  applyAppearance(state.theme, state.palette, true);
   updateBadges();
   renderView();
   initRandomLetterSwapNav();
   initOptionWheel();
+
+  // Start real-time sync loop (pull immediately, on tab focus, and every 4s)
+  pullCloudSync();
+  setInterval(() => {
+    if (document.visibilityState === "visible") pullCloudSync();
+  }, 4000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") pullCloudSync();
+  });
 })();

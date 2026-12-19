@@ -122,6 +122,29 @@ const server = http.createServer(async (req, res) => {
   const pathname = parsed.pathname;
 
   try {
+    /* ---------- Local Cross-Tab / Cross-Device Sync Endpoint ---------- */
+    const syncFile = path.join(ROOT, ".sync-state.json");
+    if (pathname === "/api/sync" && req.method === "GET") {
+      if (!fs.existsSync(syncFile)) return sendJson(res, 200, { exists: false });
+      const raw = fs.readFileSync(syncFile, "utf8");
+      const parsedState = raw ? JSON.parse(raw) : null;
+      if (!parsedState || typeof parsedState !== "object") return sendJson(res, 200, { exists: false });
+      return sendJson(res, 200, {
+        exists: true,
+        updatedAt: Number(parsedState._updatedAt || 0),
+        state: parsedState,
+      });
+    }
+    if (pathname === "/api/sync" && (req.method === "POST" || req.method === "PUT")) {
+      const body = await readBody(req);
+      const incoming = body && typeof body.state === "object" && body.state ? body.state : body;
+      if (!incoming || typeof incoming !== "object") return sendJson(res, 400, { error: "Invalid state payload." });
+      const updatedAt = Number(incoming._updatedAt || Date.now());
+      incoming._updatedAt = updatedAt;
+      fs.writeFileSync(syncFile, JSON.stringify(incoming), "utf8");
+      return sendJson(res, 200, { ok: true, updatedAt });
+    }
+
     /* ---------- Backend AI Endpoints ---------- */
     if (req.method === "GET" && pathname === "/api/ai/status") {
       return sendJson(res, 200, {
