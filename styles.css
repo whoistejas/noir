@@ -1209,7 +1209,15 @@ a:hover { text-decoration: underline; }
 }
 .card-title-lg { margin: 2px 0 6px; font-size: 21px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; }
 .card-title { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
-.curiosity-q { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -0.015em; line-height: 1.28; }
+.curiosity-q {
+  min-width: 0;
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.28;
+  overflow-wrap: anywhere;
+}
 
 .tag {
   display: inline-flex;
