@@ -623,6 +623,85 @@
     return { entries, total };
   }
 
+  /* ---------- FinanceBento Pure-SVG Component Helpers ---------- */
+  const FB_FONT = {
+    "0": ["01110", "10001", "10011", "10101", "11001", "10001", "01110"],
+    "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
+    "2": ["01110", "10001", "00001", "00010", "00100", "01000", "11111"],
+    "3": ["11111", "00010", "00100", "00010", "00001", "10001", "01110"],
+    "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
+    "5": ["11111", "10000", "11110", "00001", "00001", "10001", "01110"],
+    "6": ["00110", "01000", "10000", "11110", "10001", "10001", "01110"],
+    "7": ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
+    "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
+    "9": ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
+    "h": ["10000", "10000", "11110", "10001", "10001", "10001", "10001"],
+    "m": ["00000", "00000", "11010", "10101", "10101", "10001", "10001"],
+    "%": ["10001", "00010", "00100", "00100", "01000", "10001", "00000"],
+    ":": ["0", "1", "1", "0", "1", "1", "0"],
+    " ": ["00", "00", "00", "00", "00", "00", "00"],
+  };
+
+  function renderDotText(text, pitch = 6.2) {
+    const str = String(text);
+    let x = 0;
+    let dots = "";
+    for (const ch of str) {
+      const g = FB_FONT[ch] || FB_FONT[ch.toLowerCase()] || FB_FONT[" "];
+      const w = g[0].length;
+      for (let r = 0; r < 7; r++) {
+        for (let k = 0; k < w; k++) {
+          const on = g[r][k] === "1";
+          const cx = (x + k) * pitch + pitch / 2;
+          const cy = r * pitch + pitch / 2;
+          dots += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(pitch * 0.36).toFixed(2)}" fill="currentColor" opacity="${on ? 1 : 0.1}" />`;
+        }
+      }
+      x += w + 1;
+    }
+    const width = Math.max(pitch, (x - 1) * pitch);
+    const height = 7 * pitch;
+    return `<span class="fb-dots-wrap" aria-label="${esc(str)}"><svg class="fb-dots-svg" width="${width.toFixed(1)}" height="${height.toFixed(1)}" viewBox="0 0 ${width.toFixed(1)} ${height.toFixed(1)}" aria-hidden="true">${dots}</svg></span>`;
+  }
+
+  function renderTickGauge(pct, subLabel = "of weekly goal") {
+    const n = 40;
+    const clamped = Math.max(0, Math.min(100, pct));
+    const lit = Math.round((clamped / 100) * n);
+    let lines = "";
+    for (let i = 0; i <= n; i++) {
+      const f = i / n;
+      const a = 180 + f * 180;
+      const rad = (a * Math.PI) / 180;
+      const r1 = 108;
+      const r2 = i % 5 === 0 ? 88 : 94;
+      const x1 = r1 * Math.cos(rad);
+      const y1 = r1 * Math.sin(rad);
+      const x2 = r2 * Math.cos(rad);
+      const y2 = r2 * Math.sin(rad);
+      const active = i <= lit && clamped > 0;
+      lines += `<line class="fb-gauge-tick" style="animation-delay:${i * 10}ms" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${active ? "var(--fb-acc)" : "var(--fb-tick-off)"}" stroke-width="3" stroke-linecap="round" />`;
+    }
+    return `<svg class="fb-gauge-svg" viewBox="-122 -122 244 134" role="img" aria-label="${clamped}% ${esc(subLabel)}">
+      ${lines}
+      <text y="-24" text-anchor="middle" font-weight="300" font-size="44" fill="currentColor" letter-spacing="-2">${clamped}<tspan font-size="16" dy="-18" opacity="0.55">%</tspan></text>
+      <text y="-2" text-anchor="middle" font-size="11.5" font-weight="500" fill="currentColor" opacity="0.55">${esc(subLabel)}</text>
+    </svg>`;
+  }
+
+  function renderTickMeter(pct, ticks = 32) {
+    const clamped = Math.max(0, Math.min(100, pct));
+    const width = 240;
+    let s = "";
+    for (let i = 0; i < ticks; i++) {
+      const x = 1 + (i * (width - 2)) / (ticks - 1);
+      const on = clamped > 0 && i / (ticks - 1) <= clamped / 100;
+      const y1 = i % 8 === 0 ? 0 : 4;
+      s += `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${y1}" y2="12" stroke="${on ? "var(--fb-acc)" : "var(--fb-tick-off)"}" stroke-width="1.8" stroke-linecap="round" />`;
+    }
+    return `<svg class="fb-tick-meter" viewBox="0 0 ${width} 12" preserveAspectRatio="none" aria-hidden="true">${s}</svg>`;
+  }
+
   /* ---------- VIEW 1: Today (Subject-Specific Corbel Bento Dashboard) ---------- */
   function renderToday() {
     const subTargets = state.targets.filter(inActiveDomain);
@@ -682,14 +761,15 @@
             <span class="today-bento-live"><i></i> Live data</span>
           </div>
           <div class="today-bento-hero-total">
-            <strong>${formatHm(weekMinutes)}</strong>
+            ${renderDotText(formatHm(weekMinutes), 6)}
             <span>logged this week</span>
           </div>
           <div class="today-bento-week-chart" role="img" aria-label="Study minutes over the last seven days">
-            ${week.map((day) => {
+            ${week.map((day, idx) => {
               const minutes = Math.max(0, day.minutes || 0);
-              const height = minutes ? Math.max(8, Math.round((minutes / maxDayMinutes) * 100)) : 3;
-              return `<div class="today-bento-day" title="${esc(day.date)} · ${minutes} min">
+              const isToday = idx === week.length - 1;
+              const height = minutes ? Math.max(8, Math.round((minutes / maxDayMinutes) * 100)) : 4;
+              return `<div class="today-bento-day ${isToday ? "is-today" : ""}" title="${esc(day.date)} · ${minutes} min">
                 <span class="today-bento-bar-track"><i style="height:${height}%;"></i></span>
                 <span>${esc(dayLabel(day))}</span>
               </div>`;
@@ -710,14 +790,12 @@
             </div>
             <span class="today-bento-icon" aria-hidden="true">↗</span>
           </div>
-          <div class="today-bento-goal-meter" style="--today-goal-progress:${weeklyGoalPct}%;">
-            <div><strong>${weeklyGoalPct}<small>%</small></strong><span>of weekly goal</span></div>
-          </div>
+          ${renderTickGauge(weeklyGoalPct, "of weekly goal")}
           <div class="today-bento-goal-values">
             <span><strong>${formatHm(weekMinutes)}</strong> completed</span>
             <span><strong>${streak.weeklyGoal || 0}h</strong> goal</span>
           </div>
-          <div class="today-bento-progress-track"><i style="width:${weeklyGoalPct}%;"></i></div>
+          ${renderTickMeter(weeklyGoalPct, 36)}
           <button class="today-bento-text-link" data-action="nav" data-view="evidence">Open study tracker <span>→</span></button>
         </article>
 
@@ -727,7 +805,7 @@
             <span class="today-bento-eyebrow">Milestone progress</span>
             <strong>${milestoneTotal ? `${milestoneDone}/${milestoneTotal}` : "—"}</strong>
             <span class="today-bento-metric-note">${milestonePct}% of milestones complete</span>
-            <span class="today-bento-mini-track"><i style="width:${milestonePct}%;"></i></span>
+            ${renderTickMeter(milestonePct, 24)}
           </article>
           <article class="today-bento-metric today-bento-card">
             <span class="today-bento-metric-icon">◷</span>
@@ -769,7 +847,7 @@
                 <div class="today-bento-target-main">
                   <div class="today-bento-target-top"><span class="today-bento-target-type">${esc(meta.label)}</span><span>${done}/${total} milestones</span></div>
                   <h3>${esc(target.title)}</h3>
-                  <div class="today-bento-progress-track"><i style="width:${pct}%;"></i></div>
+                  ${renderTickMeter(pct, 28)}
                   <ul class="today-bento-milestones">
                     ${milestones.slice(0, 2).map((milestone) => `<li class="${milestone.done ? "is-done" : ""}" data-action="toggle-milestone" data-target="${target.id}" data-milestone="${milestone.id}"><span>${milestone.done ? "✓" : ""}</span>${esc(milestone.text)}</li>`).join("")}
                   </ul>
@@ -1523,7 +1601,8 @@
               <button class="cb-btn cb-btn-sm" data-action="add-project-task" data-id="${p.id}">+ Add task</button>
             </div>
             <p class="muted small" style="margin:8px 0 10px;">${esc(p.goal)}</p>
-            <div class="row wrap small" style="gap:6px; margin-bottom:8px;">
+            ${renderTickMeter(p.tasks.length ? Math.round((p.tasks.filter((t) => t.col === "Done").length / p.tasks.length) * 100) : 0, 32)}
+            <div class="row wrap small" style="gap:6px; margin:8px 0;">
               <span class="faint">Required knowledge:</span>
               ${p.requiredKnowledge.map((k) => `<span class="tag">${esc(k)}</span>`).join("")}
             </div>

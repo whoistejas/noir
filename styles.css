@@ -3606,3 +3606,101 @@ html, body, .cb, .ow-gate, .cb-mentor-drawer, button, input, textarea, select {
   .today-bento *::before,
   .today-bento *::after { transition-duration: .01ms !important; }
 }
+
+/* ============================================================
+   FinanceBento Signature Components (integrated across NØIR)
+   Dot-matrix LED counters · Tick half-gauge · Runway tick meters
+   Electric lime accent (#E8FF1F) on dark, crisp ink on light
+   ============================================================ */
+:root {
+  --fb-acc: #14202a;
+  --fb-tick-off: rgba(20, 32, 42, 0.16);
+  --fb-capsule-bg: rgba(20, 32, 42, 0.08);
+}
+.cb[data-theme="dark"] {
+  --fb-acc: #e8ff1f;
+  --fb-tick-off: rgba(255, 255, 255, 0.22);
+  --fb-capsule-bg: rgba(255, 255, 255, 0.08);
+}
+
+/* Dot-matrix LED display */
+.fb-dots-wrap {
+  display: inline-flex;
+  align-items: center;
+  margin: 4px 0 2px;
+}
+.fb-dots-svg circle {
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* Half-gauge of tick marks */
+.fb-gauge-svg {
+  display: block;
+  width: 100%;
+  max-width: 240px;
+  height: auto;
+  margin: 4px auto 0;
+}
+@keyframes fb-tick-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.fb-gauge-tick {
+  opacity: 0;
+  animation: fb-tick-in 0.35s ease forwards;
+}
+
+/* Horizontal runway / goal tick meter */
+.fb-tick-meter {
+  display: block;
+  width: 100%;
+  height: 12px;
+  margin-top: 6px;
+}
+
+/* Capsule bar track inside Today hero */
+.today-bento-bar-track {
+  border-radius: 999px !important;
+  background: var(--fb-capsule-bg) !important;
+}
+.today-bento-bar-track i {
+  border-radius: 999px !important;
+}
+.today-bento-day.is-today .today-bento-bar-track i {
+  background: var(--fb-acc) !important;
+}
+.today-bento-day.is-today > span:last-child {
+  color: var(--cb-text) !important;
+  font-weight: 700;
+}
+
+/* Accent chip & badge touches */
+.fb-acc-text {
+  color: var(--fb-acc);
+  font-weight: 600;
+}
+.fb-acc-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--fb-acc);
+}
+
+/* Segmented proportional bar */
+.fb-seg-bar {
+  display: flex;
+  gap: 3px;
+  height: 6px;
+  width: 100%;
+  margin-top: 8px;
+}
+.fb-seg-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--cb-text);
+  transition: width 0.5s cubic-bezier(0.32, 0.72, 0, 1);
+}
