@@ -174,6 +174,7 @@
 
   let state = loadState();
   if (!state.streaks) state.streaks = createSeedState().streaks;
+  let refreshOptionWheelPreview = () => {};
   let editingGoal = false;
   let openTargetModalId = null;
 
@@ -234,6 +235,7 @@
     updateBadges();
     const modalOpen = !document.getElementById("modal-backdrop")?.hidden;
     if (!modalOpen) renderView();
+    refreshOptionWheelPreview();
   }
 
   async function pushCloudSync({ keepalive = false } = {}) {
@@ -331,6 +333,7 @@
       toast("Storage quota reached — export a backup.");
     }
     updateBadges();
+    refreshOptionWheelPreview();
     if (!skipSync) {
       try { syncChannel?.postMessage(state); } catch (_) {}
       clearTimeout(syncPushTimer);
@@ -2617,9 +2620,18 @@
 
     function renderPreview(idx) {
       const d = DOMAIN_META[idx];
-      const tCount = state.targets.filter((t) => t.domain === d.id).length;
-      const vCount = state.vault.filter((v) => v.domain === d.id).length;
-      const cCount = state.curiosity.filter((c) => c.domain === d.id).length;
+      const targets = state.targets.filter((t) => t.domain === d.id);
+      const milestones = targets.flatMap((t) => t.milestones || []);
+      const completedMilestones = milestones.filter((m) => m.done).length;
+      const progress = milestones.length
+        ? `${Math.round((completedMilestones / milestones.length) * 100)}%`
+        : "—";
+      const studyDays = (state.streaks?.[d.id]?.days || []).filter((day) => day.minutes > 0);
+      const avgSession = studyDays.length
+        ? `${Math.round(studyDays.reduce((total, day) => total + day.minutes, 0) / studyDays.length)} min`
+        : "—";
+      const vaultCount = state.vault.filter((item) => item.domain === d.id).length;
+      const curiosityCount = state.curiosity.filter((item) => item.domain === d.id).length;
 
       if (glow) {
         glow.style.background = `
@@ -2628,15 +2640,20 @@
       }
 
       preview.innerHTML = `
-        <span class="ow-preview-kicker"><span class="ow-preview-dot" style="background:${d.accent};"></span> Focus Track · ${idx + 1} / ${DOMAIN_META.length}</span>
-        <h2 class="ow-preview-title">${esc(d.id)}</h2>
-        <p class="ow-preview-desc">${esc(d.desc)}</p>
-        <div class="ow-preview-stats">
-          <div class="ow-stat"><b>${tCount}</b><span>Targets</span></div>
-          <div class="ow-stat"><b>${vCount}</b><span>Vault items</span></div>
-          <div class="ow-stat"><b>${cCount}</b><span>Curiosities</span></div>
+        <div class="ow-preview-art" style="--ow-subject-glow:${d.glow};" aria-hidden="true"></div>
+        <div class="ow-preview-content">
+          <div class="ow-preview-head">
+            <h2 class="ow-preview-title">${esc(d.id)}</h2>
+          </div>
+          <p class="ow-preview-desc">${esc(d.desc)}</p>
+          <div class="ow-preview-stats">
+            <div class="ow-stat"><b>${progress}</b><span>Progress</span></div>
+            <div class="ow-stat"><b>${avgSession}</b><span>Avg. Session</span></div>
+            <div class="ow-stat"><b>${vaultCount}</b><span>Vault Items</span></div>
+            <div class="ow-stat"><b>${curiosityCount}</b><span>Curiosities</span></div>
+          </div>
+          <button class="ow-enter-btn" id="ow-enter-domain-btn">Enter ${esc(d.id)} →</button>
         </div>
-        <button class="ow-enter-btn" id="ow-enter-domain-btn">Enter ${esc(d.id)} →</button>
       `;
       document.getElementById("ow-enter-domain-btn")?.addEventListener("click", () => enterDomain(d.id));
     }
@@ -2749,10 +2766,12 @@
 
     document.getElementById("ow-enter-all-btn")?.addEventListener("click", () => enterDomain("All domains"));
     document.getElementById("switch-domain-btn")?.addEventListener("click", () => {
+      refreshOptionWheelPreview();
       gate.classList.remove("is-hidden");
       host.focus({ preventScroll: true });
     });
 
+    refreshOptionWheelPreview = () => renderPreview(selected);
     renderPreview(0);
     applyTarget(0, true);
     setTimeout(() => host.focus({ preventScroll: true }), 80);
