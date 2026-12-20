@@ -31,6 +31,36 @@
     { id: "rose", label: "Rose", sw: ["#f5e9ed", "#9f4568"] },
   ];
 
+  const APPLE_EMOJIS = {
+    bulb: { hex: "1f4a1", ch: "💡" },
+    lightning: { hex: "26a1", ch: "⚡" },
+    outbox: { hex: "1f4e4", ch: "📤" },
+    search: { hex: "1f50d", ch: "🔍" },
+    gear: { hex: "2699-fe0f", ch: "⚙️" },
+    moon: { hex: "1f319", ch: "🌙" },
+    sun: { hex: "2600-fe0f", ch: "☀️" },
+    plus: { hex: "2795", ch: "➕" },
+  };
+  const appleEmojiUrl = (hex) => `https://cdn.jsdelivr.net/npm/emoji-datasource-apple@15.1.2/img/apple/64/${hex}.png`;
+
+  function initAppleEmojis() {
+    document.querySelectorAll("[data-apple-emoji]").forEach((element) => {
+      const emoji = APPLE_EMOJIS[element.dataset.appleEmoji];
+      if (!emoji) throw new Error(`Unknown Apple emoji: ${element.dataset.appleEmoji}`);
+
+      const image = new Image();
+      image.className = "cb-apple-emoji-image";
+      image.alt = "";
+      image.decoding = "async";
+      image.onerror = () => {
+        image.onerror = null;
+        element.textContent = emoji.ch;
+      };
+      element.replaceChildren(image);
+      image.src = appleEmojiUrl(emoji.hex);
+    });
+  }
+
   const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   const DAYPARTS = ["12a – 8a", "8a – 12p", "12p – 4p", "4p – 12a"];
@@ -2846,6 +2876,7 @@
   }
 
   // Boot (skipSync so a fresh device never overwrites cloud data before pulling!)
+  initAppleEmojis();
   applyAppearance(state.theme, state.palette, true);
   updateBadges();
   renderView();

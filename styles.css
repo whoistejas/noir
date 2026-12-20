@@ -550,7 +550,18 @@ a:hover { text-decoration: underline; }
   line-height: 1;
 }
 .cb-emoji {
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
   font-family: "Apple Color Emoji";
+  vertical-align: middle;
+}
+.cb-apple-emoji-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 .cb-dock-btn:hover, .cb-dock-btn.is-on, .cb-dock-btn[aria-current="page"] {
   opacity: 1;
