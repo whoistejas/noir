@@ -22,6 +22,14 @@
     { id: "ocean", label: "Ocean", sw: ["#173f5f", "#9fcbef", "#9fdce0", "#8fc6d6"] },
     { id: "sage", label: "Sage", sw: ["#234a3a", "#bfe0c4", "#ece2a8", "#e9c9a7"] },
   ];
+  const THEMES = [
+    { id: "light", label: "Light", sw: ["#e6ecef", "#2a6f9a"] },
+    { id: "dark", label: "Dark", sw: ["#000000", "#ededed"] },
+    { id: "midnight", label: "Midnight", sw: ["#07111f", "#7dd3fc"] },
+    { id: "ocean", label: "Ocean", sw: ["#e7f2f5", "#176b87"] },
+    { id: "forest", label: "Forest", sw: ["#e9f0e9", "#2f6b4f"] },
+    { id: "rose", label: "Rose", sw: ["#f5e9ed", "#9f4568"] },
+  ];
 
   const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -165,9 +173,6 @@
   };
 
   let state = loadState();
-  // Enforce Vercel dark minimalist theme across the whole app
-  state.theme = "dark";
-  state.palette = "mono";
   if (!state.streaks) state.streaks = createSeedState().streaks;
   let editingGoal = false;
   let openTargetModalId = null;
@@ -224,12 +229,8 @@
     // Never clobber unsaved local edits
     if (dirtySync || syncInFlight || syncPushTimer) return;
     state = remoteState;
-    state.theme = "dark";
-    state.palette = "mono";
     if (!state.streaks) state.streaks = createSeedState().streaks;
-    try {
-      localStorage.setItem(ASTRA_STORAGE_KEY, JSON.stringify(state));
-    } catch (_) {}
+    applyAppearance(state.theme, state.palette, true);
     updateBadges();
     const modalOpen = !document.getElementById("modal-backdrop")?.hidden;
     if (!modalOpen) renderView();
@@ -369,19 +370,23 @@
   }
 
   function applyAppearance(theme = state.theme, palette = state.palette, skipSync = false) {
-    state.theme = theme;
+    const selectedTheme = THEMES.some((option) => option.id === theme) ? theme : "light";
+    const colorMode = selectedTheme === "dark" || selectedTheme === "midnight" ? "dark" : "light";
+    state.theme = selectedTheme;
     state.palette = palette;
     const root = document.getElementById("cb-root");
-    root.setAttribute("data-theme", theme);
+    root.setAttribute("data-theme", selectedTheme);
+    root.setAttribute("data-mode", colorMode);
     root.setAttribute("data-palette", palette);
-    document.documentElement.setAttribute("data-theme", theme);
+    document.documentElement.setAttribute("data-theme", selectedTheme);
+    document.documentElement.setAttribute("data-mode", colorMode);
     document.documentElement.setAttribute("data-palette", palette);
 
     const moon = document.getElementById("theme-icon-moon");
     const sun = document.getElementById("theme-icon-sun");
     if (moon && sun) {
-      moon.style.display = theme === "dark" ? "none" : "block";
-      sun.style.display = theme === "dark" ? "block" : "none";
+      moon.style.display = colorMode === "dark" ? "none" : "block";
+      sun.style.display = colorMode === "dark" ? "block" : "none";
     }
     saveState({ skipSync });
   }
@@ -1974,9 +1979,14 @@
       <div class="stack">
         <div>
           <div class="field-label" style="margin-bottom:6px;">Theme</div>
-          <div class="cb-seg">
-            <button class="cb-seg-btn ${state.theme === "light" ? "active" : ""}" data-action="set-theme" data-theme="light">Light</button>
-            <button class="cb-seg-btn ${state.theme === "dark" ? "active" : ""}" data-action="set-theme" data-theme="dark">Dark</button>
+          <div class="theme-grid">
+            ${THEMES.map(
+              (theme) => `
+              <button class="palette-opt theme-opt ${state.theme === theme.id ? "active" : ""}" data-action="set-theme" data-theme="${theme.id}" aria-pressed="${state.theme === theme.id}">
+                <span class="palette-sw">${theme.sw.map((color) => `<i style="background:${color};"></i>`).join("")}</span>
+                <span>${theme.label}</span>
+              </button>`
+            ).join("")}
           </div>
         </div>
         <div>
@@ -2508,7 +2518,7 @@
   document.getElementById("quick-capture-btn")?.addEventListener("click", openQuickCaptureModal);
   document.getElementById("dock-search-btn")?.addEventListener("click", openGlobalSearchModal);
   document.getElementById("open-settings-btn")?.addEventListener("click", openSettingsModal);
-  document.getElementById("dock-theme-btn")?.addEventListener("click", () => applyAppearance(state.theme === "dark" ? "light" : "dark", state.palette));
+  document.getElementById("dock-theme-btn")?.addEventListener("click", () => applyAppearance(state.theme === "dark" || state.theme === "midnight" ? "light" : "dark", state.palette));
   document.getElementById("low-energy-toggle")?.addEventListener("click", () => { state.lowEnergyMode = !state.lowEnergyMode; saveState(); if (currentView === "today") renderView(); toast(state.lowEnergyMode ? "Low-energy mode on." : "Full mission restored."); });
   document.getElementById("modal-backdrop")?.addEventListener("click", (e) => { if (e.target.id === "modal-backdrop") closeModal(); });
 
