@@ -2383,6 +2383,10 @@ html[data-theme="dark"] .ow-preview {
     radial-gradient(ellipse 58% 38% at 65% 35%, var(--ow-subject-glow), transparent 82%),
     linear-gradient(160deg, #50595b 0%, #232b2e 44%, #0a0a0a 78%);
   animation: ow-haze-drift 18s ease-in-out infinite alternate;
+  transition:
+    inset 700ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 700ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 700ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .ow-preview-art::before,
 .ow-preview-art::after {
@@ -2403,29 +2407,41 @@ html[data-theme="dark"] .ow-preview {
   position: absolute;
   inset: 0;
   z-index: 1;
-  display: flex;
-  flex-direction: column;
-  padding: 26px 26px 28px;
 }
 .ow-preview-head {
+  position: absolute;
+  top: 26px;
+  left: 26px;
   padding-right: 132px;
+  transition:
+    top 700ms cubic-bezier(0.22, 1, 0.36, 1),
+    left 700ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .ow-preview-title {
   overflow: hidden;
   color: #f6f4f0;
-  font-size: clamp(24px, 2.2vw, 29px);
+  font-size: 25px;
   font-weight: 500;
   line-height: 1.18;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition: font-size 700ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .ow-preview-desc {
+  position: absolute;
+  top: calc(48% + 56px);
+  left: 26px;
+  right: 26px;
   max-height: 0;
   margin: 0;
   overflow: hidden;
   opacity: 0;
   transform: translateY(8px);
-  transition: max-height 0.35s ease, margin 0.35s ease, opacity 0.25s ease, transform 0.35s ease;
+  transition:
+    top 700ms cubic-bezier(0.22, 1, 0.36, 1),
+    max-height 450ms ease,
+    opacity 280ms ease,
+    transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
   color: rgba(246, 244, 240, 0.72);
   font-size: 13px;
   line-height: 1.5;
@@ -2433,7 +2449,11 @@ html[data-theme="dark"] .ow-preview {
 .ow-preview-stats {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0;
-  margin-top: auto;
+  position: absolute;
+  left: 26px;
+  right: 26px;
+  bottom: 28px;
+  transition: bottom 700ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .ow-stat {
   min-width: 0;
@@ -2478,21 +2498,52 @@ html[data-theme="dark"] .ow-preview {
   color: #f6f4f0;
   font-size: 13px;
   white-space: nowrap;
+  transition:
+    top 700ms cubic-bezier(0.22, 1, 0.36, 1),
+    left 700ms cubic-bezier(0.22, 1, 0.36, 1),
+    right 700ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 700ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 700ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 350ms ease,
+    color 350ms ease,
+    border-color 350ms ease,
+    box-shadow 350ms ease;
 }
 .ow-preview:hover .ow-preview-desc,
 .ow-preview:focus-within .ow-preview-desc {
   max-height: 7em;
-  margin-top: 14px;
   opacity: 1;
   transform: translateY(0);
 }
+.ow-preview:hover .ow-preview-art,
+.ow-preview:focus-within .ow-preview-art {
+  inset: 7px 7px auto;
+  height: 48%;
+  border-radius: 17px;
+}
+.ow-preview:hover .ow-preview-head,
+.ow-preview:focus-within .ow-preview-head {
+  top: calc(48% + 22px);
+}
+.ow-preview:hover .ow-preview-title,
+.ow-preview:focus-within .ow-preview-title {
+  font-size: 29px;
+}
+.ow-preview:hover .ow-preview-desc,
+.ow-preview:focus-within .ow-preview-desc {
+  top: calc(48% + 64px);
+}
+.ow-preview:hover .ow-preview-stats,
+.ow-preview:focus-within .ow-preview-stats {
+  bottom: 72px;
+}
 .ow-preview:hover .ow-enter-btn,
 .ow-preview:focus-within .ow-enter-btn {
-  position: static;
-  width: 100%;
-  flex: none;
+  top: calc(100% - 60px);
+  right: 26px;
+  left: 26px;
+  width: calc(100% - 52px);
   height: 46px;
-  margin-top: 16px;
   border: 0;
   background: linear-gradient(180deg, #f6f6f5 0%, #dedede 100%);
   box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(0, 0, 0, 0.06);
@@ -2510,16 +2561,38 @@ html[data-theme="dark"] .ow-preview {
   }
 }
 @media (max-width: 480px) {
-  .ow-preview-content { padding: 20px; }
-  .ow-preview-head { padding-right: 116px; }
+  .ow-preview-head { top: 20px; left: 20px; padding-right: 116px; }
+  .ow-preview-desc { left: 20px; right: 20px; font-size: 12px; }
+  .ow-preview-stats { left: 20px; right: 20px; bottom: 20px; }
   .ow-enter-btn { top: 18px; right: 18px; height: 38px; padding: 0 12px; font-size: 12px; }
   .ow-stat { padding: 0 5px; }
   .ow-stat b { font-size: 15px; }
   .ow-stat span { font-size: 9px; }
+  .ow-preview:hover .ow-preview-art,
+  .ow-preview:focus-within .ow-preview-art { height: 42%; }
+  .ow-preview:hover .ow-preview-head,
+  .ow-preview:focus-within .ow-preview-head { top: calc(42% + 16px); }
+  .ow-preview:hover .ow-preview-desc,
+  .ow-preview:focus-within .ow-preview-desc { top: calc(42% + 54px); }
+  .ow-preview:hover .ow-preview-stats,
+  .ow-preview:focus-within .ow-preview-stats { bottom: 58px; }
+  .ow-preview:hover .ow-enter-btn,
+  .ow-preview:focus-within .ow-enter-btn {
+    top: calc(100% - 52px);
+    right: 20px;
+    left: 20px;
+    width: calc(100% - 40px);
+    height: 40px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .ow-preview-art { animation: none; }
-  .ow-preview-desc { transition: none; }
+  .ow-preview-art,
+  .ow-preview-head,
+  .ow-preview-title,
+  .ow-preview-desc,
+  .ow-preview-stats,
+  .ow-enter-btn { transition: none; }
 }
 
 @scope (.cb[data-theme="dark"]) {
