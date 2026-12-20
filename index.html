@@ -1,1 +1,148 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-palette="mono">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NØIR — Personal Intellectual Operating System</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- First-Screen OptionWheel Domain Entry Gate -->
+  <section class="ow-gate" id="ow-gate" aria-label="Choose your learning domain">
+    <div class="ow-bg-glow" aria-hidden="true"></div>
+
+    <div class="ow-topbar">
+      <div class="ow-brand">
+        <span class="ow-logo-mark">
+          <svg viewBox="0 0 28 28" fill="none" width="16" height="16" aria-hidden="true">
+            <path d="M14 2.5L16.8 11.2L25.5 14L16.8 16.8L14 25.5L11.2 16.8L2.5 14L11.2 11.2L14 2.5Z" fill="currentColor"/>
+          </svg>
+        </span>
+        <span>NØIR</span>
+      </div>
+      <div class="ow-hint">Scroll, drag, or use ↑ ↓ · Enter to open</div>
+    </div>
+
+    <div class="ow-stage">
+      <!-- Exact OptionWheel physics surface -->
+      <div class="ow-wheel-host" id="ow-wheel" role="listbox" tabindex="0" aria-label="Choose a domain: Math, Physics, SAT, or Technology"></div>
+
+      <!-- Focused preview panel for the currently selected domain -->
+      <aside class="ow-preview" id="ow-preview" aria-live="polite"></aside>
+    </div>
+
+    <button class="ow-skip-btn" id="ow-enter-all-btn">Open full dashboard →</button>
+  </section>
+
+  <div class="cb" id="cb-root" data-theme="dark" data-palette="mono">
+    <!-- Ambient Corbel mesh background -->
+    <div class="cb-mesh" aria-hidden="true"><i></i><i></i><i></i></div>
+
+    <div class="cb-layout">
+      <!-- Floating dark pill dock (left on desktop, bottom bar on mobile) -->
+      <nav class="cb-dock" aria-label="Workspace and tools">
+        <button class="cb-dock-btn" data-action="quick-capture" aria-label="Quick capture curiosity (C)" title="I'm curious… (C)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.7.6 1 1.4 1 2.3h6c0-.9.3-1.7 1-2.3A7 7 0 0 0 12 2z"/></svg>
+          <span class="cb-tipr">Quick capture (C)</span>
+        </button>
+
+        <button class="cb-dock-btn" id="low-energy-toggle" aria-label="Low-energy mode" title="Low-energy mode">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+          <span class="cb-tipr">Low-energy mode</span>
+        </button>
+
+        <span class="cb-dock-sep" aria-hidden="true"></span>
+
+        <button class="cb-dock-btn" id="dock-capture-nav" data-view="capture" aria-label="NØIR Capture portal">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span class="cb-tipr">NØIR Capture</span>
+        </button>
+
+        <button class="cb-dock-btn" id="dock-search-btn" aria-label="Search OS (Ctrl+K)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <span class="cb-tipr">Search (Ctrl+K)</span>
+        </button>
+
+        <button class="cb-dock-btn" id="open-settings-btn" aria-label="Settings, palettes &amp; backup">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+          <span class="cb-tipr">Appearance &amp; Data</span>
+        </button>
+
+        <button class="cb-dock-btn" id="dock-theme-btn" aria-label="Toggle light/dark theme">
+          <svg id="theme-icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg id="theme-icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none;"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+          <span class="cb-tipr">Theme</span>
+        </button>
+      </nav>
+
+      <!-- Top Bar -->
+      <header class="cb-topbar">
+        <button class="cb-brand" data-action="nav" data-view="today" aria-label="NØIR: Dashboard">
+          <span class="cb-logo-box">
+            <svg viewBox="0 0 28 28" fill="none" width="19" height="19" aria-hidden="true">
+              <path d="M14 2.5L16.8 11.2L25.5 14L16.8 16.8L14 25.5L11.2 16.8L2.5 14L11.2 11.2L14 2.5Z" fill="currentColor"/>
+            </svg>
+          </span>
+          <span class="cb-brand-meta">
+            <b>NØIR</b>
+            <small>Personal Intellectual HQ</small>
+          </span>
+        </button>
+
+        <!-- Centered Corbel Pill Navigation -->
+        <nav class="cb-pill-nav" aria-label="Primary">
+          <button class="cb-pill-tab active" data-view="today">Today</button>
+          <button class="cb-pill-tab" data-view="targets">Targets <span class="cb-pill-count" id="badge-targets">0</span></button>
+          <button class="cb-pill-tab" data-view="curiosity">Curiosity <span class="cb-pill-count" id="badge-curiosity">0</span></button>
+          <button class="cb-pill-tab" data-view="vault">Vault <span class="cb-pill-count" id="badge-vault">0</span></button>
+          <button class="cb-pill-tab" data-view="projects">Projects <span class="cb-pill-count" id="badge-projects">0</span></button>
+          <button class="cb-pill-tab" data-view="evidence">Evidence</button>
+          <button class="cb-pill-tab" data-view="capture">Capture</button>
+        </nav>
+
+        <!-- Right side actions -->
+        <div class="cb-topbar-right">
+          <span class="tag" id="sync-status-pill" title="Cloud sync status" style="font-size:11px; color:#888; border:1px solid #1f1f1f; background:#0a0a0a;">● Syncing</span>
+          <button class="cb-btn cb-btn-sm" id="switch-domain-btn" title="Return to domain wheel">
+            <span id="active-domain-label">All domains</span>
+          </button>
+          <button class="cb-btn cb-btn-sm cb-quick-desktop" id="quick-capture-btn" title="Capture a question anywhere (C)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span>I’m curious…</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Scrollable Content -->
+      <main class="cb-main" id="cb-main">
+        <div class="cb-page-head">
+          <div class="cb-page-title-wrap">
+            <h1 class="cb-page-title" id="topbar-title">Dashboard</h1>
+            <span class="cb-muted cb-page-sub" id="topbar-eyebrow">Your learning headquarters</span>
+          </div>
+
+          <div class="cb-live-pill" id="live-pill" title="Active targets & focus status">
+            <span class="cb-ping"></span>
+            <b id="badge-today">3</b>
+            <span class="cb-live-label">active targets today</span>
+          </div>
+        </div>
+
+        <div id="view-root" tabindex="-1"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Modal Host -->
+  <div class="modal-backdrop" id="modal-backdrop" hidden>
+    <div class="modal-panel cb-float" id="modal-panel" role="dialog" aria-modal="true"></div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
 
