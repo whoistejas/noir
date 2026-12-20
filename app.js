@@ -623,134 +623,198 @@
     return { entries, total };
   }
 
-  /* ---------- VIEW 1: Today (Ultra-Minimal Vercel Dashboard) ---------- */
+  /* ---------- VIEW 1: Today (Subject-Specific Corbel Bento Dashboard) ---------- */
   function renderToday() {
-    const allSubTargets = state.targets.filter(inActiveDomain);
-    const activeTargets = allSubTargets.filter((t) => t.status !== "Completed");
-    const completedCount = allSubTargets.filter((t) => t.status === "Completed").length;
-    const subVault = state.vault.filter(inActiveDomain);
-    const subCuriosity = state.curiosity.filter(inActiveDomain).filter((c) => c.status !== "Answered");
+    const subTargets = state.targets.filter(inActiveDomain);
+    const subVaultItems = state.vault.filter(inActiveDomain);
+    const subCuriosityItems = state.curiosity.filter(inActiveDomain);
     const streak = getActiveStreakData();
-    const weekMinutes = (streak.days || []).slice(-7).reduce((sum, day) => sum + (day.minutes || 0), 0);
-    const totalMs = allSubTargets.reduce((sum, t) => sum + t.milestones.length, 0);
-    const doneMs = allSubTargets.reduce((sum, t) => sum + t.milestones.filter((m) => m.done).length, 0);
-    const progressPct = totalMs ? Math.round((doneMs / totalMs) * 100) : 0;
+    const week = (streak.days || []).slice(-7);
+    const weekMinutes = week.reduce((sum, day) => sum + (day.minutes || 0), 0);
+    const activeWeekDays = week.filter((day) => day.minutes > 0);
+    const averageSession = activeWeekDays.length
+      ? Math.round(weekMinutes / activeWeekDays.length)
+      : 0;
+    const weeklyGoalMinutes = Math.max(1, (streak.weeklyGoal || 0) * 60);
+    const weeklyGoalPct = Math.min(100, Math.round((weekMinutes / weeklyGoalMinutes) * 100));
+    const maxDayMinutes = Math.max(30, ...week.map((day) => day.minutes || 0));
+    const milestoneTotal = subTargets.reduce((sum, target) => sum + target.milestones.length, 0);
+    const milestoneDone = subTargets.reduce((sum, target) => sum + target.milestones.filter((m) => m.done).length, 0);
+    const milestonePct = milestoneTotal ? Math.round((milestoneDone / milestoneTotal) * 100) : 0;
+    const openCuriosities = subCuriosityItems.filter((item) => item.status !== "Answered");
+    const activeTargets = subTargets.filter((target) => target.status !== "Completed");
+    const visibleTargets = activeTargets.slice(0, 3);
+    const visibleVault = subVaultItems.slice(0, 4);
+    const visibleCuriosities = openCuriosities.slice(0, 3);
+    const subjectLabel = activeDomain === "All domains" ? "All subjects" : activeDomain;
+    const dayLabel = (day) => {
+      const date = new Date(`${day.date}T00:00:00`);
+      return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("en", { weekday: "short" });
+    };
 
     return `
-      <div class="min-dash">
-        <!-- Quiet subject text tabs -->
-        <div class="min-sub-nav" role="tablist" aria-label="Subject focus">
+      <!-- Instant Subject Switcher Bar -->
+      <div class="cb-dash-actions">
+        <div class="cb-seg" role="tablist" aria-label="Subject dashboard">
           ${["All domains", "Math", "Physics", "SAT", "Technology"]
-            .map((dom) => `<button class="min-sub-tab ${activeDomain === dom ? "active" : ""}" data-action="switch-subject" data-domain="${esc(dom)}">${dom === "All domains" ? "All" : dom}</button>`)
+            .map(
+              (dom) => `
+            <button class="cb-seg-btn ${activeDomain === dom ? "active" : ""}" data-action="switch-subject" data-domain="${esc(dom)}">${dom === "All domains" ? "All" : dom}</button>`
+            )
             .join("")}
         </div>
-
-        ${state.lowEnergyMode ? `<div class="low-energy-banner"><span><strong>Low-energy mode</strong> — one small milestone today.</span><button class="min-text-btn" data-action="toggle-low-energy">Exit</button></div>` : ""}
-
-        <!-- 3 quiet typographic metrics (no boxes, no chart clutter) -->
-        <div class="min-metrics">
-          <button class="min-metric" data-action="nav" data-view="targets">
-            <span class="min-metric-val">${activeTargets.length}</span>
-            <span class="min-metric-lbl">Active targets${completedCount ? ` · ${completedCount} done` : ""}</span>
-          </button>
-          <button class="min-metric" data-action="nav" data-view="targets">
-            <span class="min-metric-val">${doneMs}<span class="min-metric-dim">/${totalMs}</span></span>
-            <span class="min-metric-lbl">Topics covered</span>
-          </button>
-          <button class="min-metric" data-action="nav" data-view="evidence">
-            <span class="min-metric-val">${formatHm(weekMinutes)}</span>
-            <span class="min-metric-lbl">This week</span>
-          </button>
+        <div class="row wrap" style="gap:8px;">
+          <button class="cb-btn cb-btn-sm" data-action="random-curiosity">Random curiosity</button>
+          <button class="cb-btn cb-btn-sm" data-action="nav" data-view="capture">Open capture</button>
+          <button class="cb-btn cb-btn-ink cb-btn-sm" data-action="export-portfolio">Export</button>
         </div>
+      </div>
 
-        <!-- Single hairline progress bar -->
-        <div class="min-progress-block">
-          <div class="min-progress-head">
-            <span>Progress</span>
-            <div class="row" style="gap:14px;">
-              <button class="min-text-btn" data-action="log-study-session">+ Log ${streak.lessonMinutes || 25}m</button>
-              <span class="min-mono">${progressPct}%</span>
+      ${state.lowEnergyMode ? `<div class="low-energy-banner"><span><strong>Low-energy mode active:</strong> Focusing on one small milestone today.</span><button class="cb-btn cb-btn-sm" data-action="toggle-low-energy">Exit</button></div>` : ""}
+
+      <section class="today-bento" aria-label="${esc(subjectLabel)} learning dashboard">
+        <article class="today-bento-hero today-bento-card">
+          <div class="today-bento-hero-top">
+            <div>
+              <span class="today-bento-eyebrow">Learning overview · ${esc(subjectLabel)}</span>
+              <h2>This week, in focus.</h2>
             </div>
+            <span class="today-bento-live"><i></i> Live data</span>
           </div>
-          <div class="min-progress-track">
-            <div class="min-progress-fill" style="width:${progressPct}%;"></div>
+          <div class="today-bento-hero-total">
+            <strong>${formatHm(weekMinutes)}</strong>
+            <span>logged this week</span>
           </div>
-        </div>
+          <div class="today-bento-week-chart" role="img" aria-label="Study minutes over the last seven days">
+            ${week.map((day) => {
+              const minutes = Math.max(0, day.minutes || 0);
+              const height = minutes ? Math.max(8, Math.round((minutes / maxDayMinutes) * 100)) : 3;
+              return `<div class="today-bento-day" title="${esc(day.date)} · ${minutes} min">
+                <span class="today-bento-bar-track"><i style="height:${height}%;"></i></span>
+                <span>${esc(dayLabel(day))}</span>
+              </div>`;
+            }).join("")}
+          </div>
+          <div class="today-bento-hero-foot">
+            <span>${activeWeekDays.length} study day${activeWeekDays.length === 1 ? "" : "s"} logged</span>
+            <button class="today-bento-primary" data-action="log-study-session">+ Log ${streak.lessonMinutes || 25} min</button>
+          </div>
+          <span class="today-bento-orbit" aria-hidden="true"></span>
+        </article>
 
-        <!-- Focus hairline list -->
-        <section class="min-section">
-          <div class="min-section-head">
-            <h2>Focus</h2>
-            <button class="min-text-btn" data-action="new-target-modal">+ Add</button>
+        <article class="today-bento-goal today-bento-card">
+          <div class="today-bento-card-head">
+            <div>
+              <span class="today-bento-eyebrow">Weekly rhythm</span>
+              <h2>Focus goal</h2>
+            </div>
+            <span class="today-bento-icon" aria-hidden="true">↗</span>
           </div>
-          ${
-            activeTargets.length === 0
-              ? `<div class="min-empty">No active targets yet. Click <strong>+ Add</strong> to create one.</div>`
-              : `<ul class="min-list">
-                  ${activeTargets
-                    .slice(0, 6)
-                    .map((t) => {
-                      const d = t.milestones.filter((m) => m.done).length;
-                      return `
-                        <li class="min-row" data-action="open-topic-direct" data-target="${t.id}">
-                          <span class="min-row-title">${esc(t.title)}</span>
-                          <span class="min-row-meta">${d}/${t.milestones.length}</span>
-                        </li>`;
-                    })
-                    .join("")}
-                </ul>`
-          }
+          <div class="today-bento-goal-meter" style="--today-goal-progress:${weeklyGoalPct}%;">
+            <div><strong>${weeklyGoalPct}<small>%</small></strong><span>of weekly goal</span></div>
+          </div>
+          <div class="today-bento-goal-values">
+            <span><strong>${formatHm(weekMinutes)}</strong> completed</span>
+            <span><strong>${streak.weeklyGoal || 0}h</strong> goal</span>
+          </div>
+          <div class="today-bento-progress-track"><i style="width:${weeklyGoalPct}%;"></i></div>
+          <button class="today-bento-text-link" data-action="nav" data-view="evidence">Open study tracker <span>→</span></button>
+        </article>
+
+        <section class="today-bento-metrics" aria-label="Learning metrics">
+          <article class="today-bento-metric today-bento-card">
+            <span class="today-bento-metric-icon">✓</span>
+            <span class="today-bento-eyebrow">Milestone progress</span>
+            <strong>${milestoneTotal ? `${milestoneDone}/${milestoneTotal}` : "—"}</strong>
+            <span class="today-bento-metric-note">${milestonePct}% of milestones complete</span>
+            <span class="today-bento-mini-track"><i style="width:${milestonePct}%;"></i></span>
+          </article>
+          <article class="today-bento-metric today-bento-card">
+            <span class="today-bento-metric-icon">◷</span>
+            <span class="today-bento-eyebrow">Average session</span>
+            <strong>${averageSession ? formatHm(averageSession) : "—"}</strong>
+            <span class="today-bento-metric-note">${activeWeekDays.length} active day${activeWeekDays.length === 1 ? "" : "s"} this week</span>
+          </article>
+          <article class="today-bento-metric today-bento-card">
+            <span class="today-bento-metric-icon">▤</span>
+            <span class="today-bento-eyebrow">Knowledge vault</span>
+            <strong>${subVaultItems.length}</strong>
+            <span class="today-bento-metric-note">saved ${activeDomain === "All domains" ? "across subjects" : `for ${esc(activeDomain)}`}</span>
+          </article>
+          <article class="today-bento-metric today-bento-card">
+            <span class="today-bento-metric-icon">✳</span>
+            <span class="today-bento-eyebrow">Open curiosities</span>
+            <strong>${openCuriosities.length}</strong>
+            <span class="today-bento-metric-note">questions to explore</span>
+          </article>
         </section>
 
-        <!-- Quiet 2-column Vault & Curiosity hairline lists -->
-        <div class="min-split">
-          <section class="min-section">
-            <div class="min-section-head">
-              <h2>Vault</h2>
-              <button class="min-text-btn" data-action="nav" data-view="vault">View all</button>
+        <section class="today-bento-work today-bento-card">
+          <div class="today-bento-section-head">
+            <div>
+              <span class="today-bento-eyebrow">Keep your momentum</span>
+              <h2>${activeDomain === "All domains" ? "Today’s mission" : `${esc(activeDomain)} mission`}</h2>
             </div>
-            ${
-              subVault.length === 0
-                ? `<div class="min-empty">Empty</div>`
-                : `<ul class="min-list">
-                    ${subVault
-                      .slice(0, 4)
-                      .map(
-                        (v) => `
-                      <li class="min-row" data-action="select-vault-jump" data-id="${v.id}">
-                        <span class="min-row-title">${esc(v.title)}</span>
-                        <span class="min-row-meta">${esc(v.type)}</span>
-                      </li>`
-                      )
-                      .join("")}
-                  </ul>`
-            }
+            <button class="today-bento-text-link" data-action="nav" data-view="targets">All targets <span>→</span></button>
+          </div>
+          ${visibleTargets.length ? `<div class="today-bento-target-list">
+            ${visibleTargets.map((target, i) => {
+              const meta = TARGET_TYPES[target.type] || TARGET_TYPES.mastery;
+              const milestones = state.lowEnergyMode ? target.milestones.slice(0, 1) : target.milestones;
+              const done = target.milestones.filter((m) => m.done).length;
+              const total = target.milestones.length;
+              const pct = total ? Math.round((done / total) * 100) : 0;
+              return `<article class="today-bento-target">
+                <span class="today-bento-target-index">0${i + 1}</span>
+                <div class="today-bento-target-main">
+                  <div class="today-bento-target-top"><span class="today-bento-target-type">${esc(meta.label)}</span><span>${done}/${total} milestones</span></div>
+                  <h3>${esc(target.title)}</h3>
+                  <div class="today-bento-progress-track"><i style="width:${pct}%;"></i></div>
+                  <ul class="today-bento-milestones">
+                    ${milestones.slice(0, 2).map((milestone) => `<li class="${milestone.done ? "is-done" : ""}" data-action="toggle-milestone" data-target="${target.id}" data-milestone="${milestone.id}"><span>${milestone.done ? "✓" : ""}</span>${esc(milestone.text)}</li>`).join("")}
+                  </ul>
+                </div>
+                <button class="today-bento-target-action" data-action="open-evidence-modal" data-target="${target.id}" aria-label="Log evidence for ${esc(target.title)}">↗</button>
+              </article>`;
+            }).join("")}
+          </div>` : `<div class="today-bento-empty">
+            <span class="today-bento-empty-mark">＋</span>
+            <div><strong>No active targets yet</strong><p>Add a target to give your study sessions direction.</p></div>
+            <button class="today-bento-text-link" data-action="nav" data-view="targets">Create target <span>→</span></button>
+          </div>`}
+          <div class="today-bento-maintenance ${state.dailyMission.maintenanceDone ? "is-done" : ""}" data-action="toggle-maintenance">
+            <span class="today-bento-maintenance-check">${state.dailyMission.maintenanceDone ? "✓" : ""}</span>
+            <span><strong>Daily reset</strong><small>${esc(state.dailyMission.maintenanceText)}</small></span>
+            <span class="today-bento-maintenance-time">15 min</span>
+          </div>
+        </section>
+
+        <div class="today-bento-side">
+          <section class="today-bento-list-card today-bento-card">
+            <div class="today-bento-section-head">
+              <div><span class="today-bento-eyebrow">Recently saved</span><h2>Knowledge vault</h2></div>
+              <button class="today-bento-round-link" data-action="nav" data-view="vault" aria-label="Open vault">↗</button>
+            </div>
+            ${visibleVault.length ? `<div class="today-bento-link-list">
+              ${visibleVault.map((item) => `<button class="today-bento-list-row" data-action="select-vault-jump" data-id="${item.id}">
+                <span class="today-bento-list-icon">▤</span><span class="today-bento-list-copy"><strong>${esc(item.title)}</strong><small>${esc(item.subject || item.domain || item.type)}</small></span><span class="today-bento-list-tag">${esc(item.type)}</span>
+              </button>`).join("")}
+            </div>` : `<p class="today-bento-list-empty">Your saved notes and ideas will show up here.</p>`}
           </section>
 
-          <section class="min-section">
-            <div class="min-section-head">
-              <h2>Curiosity</h2>
-              <button class="min-text-btn" data-action="quick-capture">+ Capture</button>
+          <section class="today-bento-list-card today-bento-card">
+            <div class="today-bento-section-head">
+              <div><span class="today-bento-eyebrow">Questions worth following</span><h2>Curiosity queue</h2></div>
+              <button class="today-bento-round-link" data-action="nav" data-view="curiosity" aria-label="Open curiosity inbox">↗</button>
             </div>
-            ${
-              subCuriosity.length === 0
-                ? `<div class="min-empty">Empty</div>`
-                : `<ul class="min-list">
-                    ${subCuriosity
-                      .slice(0, 4)
-                      .map(
-                        (c) => `
-                      <li class="min-row" data-action="nav" data-view="curiosity">
-                        <span class="min-row-title">${esc(c.question)}</span>
-                        <span class="min-row-meta">${esc(c.status)}</span>
-                      </li>`
-                      )
-                      .join("")}
-                  </ul>`
-            }
+            ${visibleCuriosities.length ? `<div class="today-bento-link-list">
+              ${visibleCuriosities.map((item) => `<button class="today-bento-list-row" data-action="nav" data-view="curiosity">
+                <span class="today-bento-list-icon today-bento-curiosity-icon">✳</span><span class="today-bento-list-copy"><strong>${esc(item.question)}</strong><small>${esc(item.subject || item.domain || "Open question")}</small></span><span class="today-bento-list-tag">${esc(item.status)}</span>
+              </button>`).join("")}
+            </div>` : `<p class="today-bento-list-empty">Capture a question whenever curiosity strikes.</p>`}
           </section>
         </div>
-      </div>`;
+      </section>`;
   }
 
   /* ---------- VIEW 2: Targets (Circular Carousel UI) ---------- */
@@ -2181,7 +2245,6 @@
       toast(`Switched to ${activeDomain} dashboard`);
     }
     else if (a === "select-vault-jump") { selectedVaultId = el.dataset.id; navigate("vault"); }
-    else if (a === "open-topic-direct") { openTargetTopicsModal(el.dataset.target); }
     else if (a === "set-dash-scope") { dashScope = el.dataset.scope; renderView(); }
     else if (a === "select-bar") { activeBarIdx = Number(el.dataset.idx); renderView(); }
     else if (a === "focus-donut") { const idx = Number(el.dataset.idx); donutFocus = donutFocus === idx ? -1 : idx; renderView(); }
