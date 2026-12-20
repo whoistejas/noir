@@ -2618,6 +2618,20 @@
       return el;
     });
 
+    function updatePreviewButtonWidth() {
+      const enterButton = preview.querySelector(".ow-enter-btn");
+      const enterLabel = enterButton?.querySelector(".ow-enter-label");
+      if (!enterButton || !enterLabel) return;
+      const sidePadding = window.matchMedia("(max-width: 480px)").matches ? 12 : 18;
+      enterButton.style.setProperty(
+        "--ow-button-rest-width",
+        `${Math.ceil(enterLabel.getBoundingClientRect().width + sidePadding * 2)}px`
+      );
+    }
+
+    window.addEventListener("resize", updatePreviewButtonWidth);
+    if (document.fonts?.ready) document.fonts.ready.then(updatePreviewButtonWidth);
+
     function renderPreview(idx) {
       const d = DOMAIN_META[idx];
       const targets = state.targets.filter((t) => t.domain === d.id);
@@ -2652,10 +2666,13 @@
             <div class="ow-stat"><b>${vaultCount}</b><span>Vault Items</span></div>
             <div class="ow-stat"><b>${curiosityCount}</b><span>Curiosities</span></div>
           </div>
-          <button class="ow-enter-btn" id="ow-enter-domain-btn">Enter ${esc(d.id)} →</button>
+          <button class="ow-enter-btn" id="ow-enter-domain-btn"><span class="ow-enter-label">Enter ${esc(d.id)} →</span></button>
         </div>
       `;
-      document.getElementById("ow-enter-domain-btn")?.addEventListener("click", () => enterDomain(d.id));
+      const enterButton = document.getElementById("ow-enter-domain-btn");
+      updatePreviewButtonWidth();
+      requestAnimationFrame(updatePreviewButtonWidth);
+      enterButton?.addEventListener("click", () => enterDomain(d.id));
     }
 
     function runFrame(now) {

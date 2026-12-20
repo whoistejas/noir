@@ -2385,7 +2385,6 @@ html[data-theme="dark"] .ow-preview {
   animation: ow-haze-drift 18s ease-in-out infinite alternate;
   transition:
     inset 700ms cubic-bezier(0.22, 1, 0.36, 1),
-    height 700ms cubic-bezier(0.22, 1, 0.36, 1),
     border-radius 700ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .ow-preview-art::before,
@@ -2432,6 +2431,7 @@ html[data-theme="dark"] .ow-preview {
   top: calc(48% + 56px);
   left: 26px;
   right: 26px;
+  height: 4.5em;
   max-height: 0;
   margin: 0;
   overflow: hidden;
@@ -2439,7 +2439,7 @@ html[data-theme="dark"] .ow-preview {
   transform: translateY(8px);
   transition:
     top 700ms cubic-bezier(0.22, 1, 0.36, 1),
-    max-height 450ms ease,
+    max-height 700ms cubic-bezier(0.22, 1, 0.36, 1),
     opacity 280ms ease,
     transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
   color: rgba(246, 244, 240, 0.72);
@@ -2486,39 +2486,68 @@ html[data-theme="dark"] .ow-preview {
   white-space: nowrap;
 }
 .ow-enter-btn {
+  --ow-button-rest-width: 140px;
   position: absolute;
   top: 24px;
-  right: 24px;
+  left: calc(100% - var(--ow-button-rest-width) - 24px);
+  width: var(--ow-button-rest-width);
   height: 42px;
-  padding: 0 18px;
+  padding: 0;
   border: 1px solid rgba(255, 255, 255, 0.32);
-  background: rgba(255, 255, 255, 0.14);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
-  backdrop-filter: blur(12px) saturate(1.2);
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: 0 0 0 rgba(0, 0, 0, 0);
   color: #f6f4f0;
+  font: inherit;
   font-size: 13px;
+  line-height: 1;
   white-space: nowrap;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  cursor: pointer;
   transition:
     top 700ms cubic-bezier(0.22, 1, 0.36, 1),
     left 700ms cubic-bezier(0.22, 1, 0.36, 1),
-    right 700ms cubic-bezier(0.22, 1, 0.36, 1),
     width 700ms cubic-bezier(0.22, 1, 0.36, 1),
     height 700ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 350ms ease,
     color 350ms ease,
     border-color 350ms ease,
     box-shadow 350ms ease;
 }
+.ow-enter-btn::before,
+.ow-enter-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  transition: opacity 350ms ease;
+}
+.ow-enter-btn::before {
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  backdrop-filter: blur(12px) saturate(1.2);
+  opacity: 1;
+}
+.ow-enter-btn::after {
+  background: linear-gradient(180deg, #f6f6f5 0%, #dedede 100%);
+  box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(0, 0, 0, 0.06);
+  opacity: 0;
+}
+.ow-enter-label {
+  position: relative;
+  z-index: 1;
+}
 .ow-preview:hover .ow-preview-desc,
 .ow-preview:focus-within .ow-preview-desc {
-  max-height: 7em;
+  max-height: 4.5em;
   opacity: 1;
   transform: translateY(0);
 }
 .ow-preview:hover .ow-preview-art,
 .ow-preview:focus-within .ow-preview-art {
-  inset: 7px 7px auto;
-  height: 48%;
+  inset: 7px 7px 50%;
   border-radius: 17px;
 }
 .ow-preview:hover .ow-preview-head,
@@ -2540,15 +2569,17 @@ html[data-theme="dark"] .ow-preview {
 .ow-preview:hover .ow-enter-btn,
 .ow-preview:focus-within .ow-enter-btn {
   top: calc(100% - 60px);
-  right: 26px;
   left: 26px;
   width: calc(100% - 52px);
   height: 46px;
-  border: 0;
-  background: linear-gradient(180deg, #f6f6f5 0%, #dedede 100%);
-  box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(0, 0, 0, 0.06);
+  border-color: transparent;
+  box-shadow: 0 10px 22px -8px rgba(0, 0, 0, 0.35);
   color: #111;
 }
+.ow-preview:hover .ow-enter-btn::before,
+.ow-preview:focus-within .ow-enter-btn::before { opacity: 0; }
+.ow-preview:hover .ow-enter-btn::after,
+.ow-preview:focus-within .ow-enter-btn::after { opacity: 1; }
 @keyframes ow-haze-drift {
   from { background-position: 0 0, 0 0, 0 0; }
   to { background-position: 8px -6px, -10px 8px, 0 0; }
@@ -2564,12 +2595,17 @@ html[data-theme="dark"] .ow-preview {
   .ow-preview-head { top: 20px; left: 20px; padding-right: 116px; }
   .ow-preview-desc { left: 20px; right: 20px; font-size: 12px; }
   .ow-preview-stats { left: 20px; right: 20px; bottom: 20px; }
-  .ow-enter-btn { top: 18px; right: 18px; height: 38px; padding: 0 12px; font-size: 12px; }
+  .ow-enter-btn {
+    top: 18px;
+    left: calc(100% - var(--ow-button-rest-width) - 18px);
+    height: 38px;
+    font-size: 12px;
+  }
   .ow-stat { padding: 0 5px; }
   .ow-stat b { font-size: 15px; }
   .ow-stat span { font-size: 9px; }
   .ow-preview:hover .ow-preview-art,
-  .ow-preview:focus-within .ow-preview-art { height: 42%; }
+  .ow-preview:focus-within .ow-preview-art { inset: 7px 7px 58%; }
   .ow-preview:hover .ow-preview-head,
   .ow-preview:focus-within .ow-preview-head { top: calc(42% + 16px); }
   .ow-preview:hover .ow-preview-desc,
@@ -2579,7 +2615,6 @@ html[data-theme="dark"] .ow-preview {
   .ow-preview:hover .ow-enter-btn,
   .ow-preview:focus-within .ow-enter-btn {
     top: calc(100% - 52px);
-    right: 20px;
     left: 20px;
     width: calc(100% - 40px);
     height: 40px;
