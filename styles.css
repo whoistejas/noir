@@ -1493,6 +1493,7 @@ a:hover { text-decoration: underline; }
     grid-template-columns: 1fr auto;
     padding: 16px 16px 12px;
   }
+  .cb-topbar-right { gap: 6px; }
   .cb-pill-nav {
     grid-column: 1 / -1;
     order: 3;
@@ -1503,6 +1504,10 @@ a:hover { text-decoration: underline; }
   .cb-main { padding: 0 16px 100px; }
   .grid-2, .kanban, .cb-donut-layout { grid-template-columns: 1fr; }
   .cb-quick-desktop span { display: none; }
+}
+@media (max-width: 560px) {
+  #sync-status-pill { display: none; }
+  #push-data-btn { padding: 0 10px; }
 }
 
 /* ============================================================

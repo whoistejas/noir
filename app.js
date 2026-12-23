@@ -243,10 +243,10 @@
 
   /* ---------- Real-Time Cloud + Multi-Tab Sync Engine (Race-Free) ---------- */
   const syncChannel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("noir_sync") : null;
-  let syncPushTimer = null;
   let syncInFlight = false;
   let dirtySync = false;
   let pushQueued = false;
+  let localChangeVersion = 0;
 
   function setSyncPill(text, color = "#888") {
     const el = document.getElementById("sync-status-pill");
@@ -255,10 +255,20 @@
     el.style.color = color;
   }
 
+  function updatePushButton() {
+    const button = document.getElementById("push-data-btn");
+    if (!button) return;
+    button.disabled = syncInFlight;
+    button.textContent = syncInFlight ? "Pushing…" : dirtySync ? "Push changes" : "Push";
+    button.title = dirtySync
+      ? "Publish your saved changes so everyone can see them"
+      : "Publish your latest saved data so everyone can see it";
+  }
+
   function applyRemoteState(remoteState) {
     if (!remoteState || typeof remoteState !== "object") return;
     // Never clobber unsaved local edits
-    if (dirtySync || syncInFlight || syncPushTimer) return;
+    if (dirtySync || syncInFlight) return;
     state = remoteState;
     if (!state.streaks) state.streaks = createSeedState().streaks;
     applyAppearance(state.theme, state.palette, true);
@@ -266,39 +276,44 @@
     const modalOpen = !document.getElementById("modal-backdrop")?.hidden;
     if (!modalOpen) renderView();
     refreshOptionWheelPreview();
+    updatePushButton();
   }
 
-  async function pushCloudSync({ keepalive = false } = {}) {
-    clearTimeout(syncPushTimer);
-    syncPushTimer = null;
+  async function pushCloudSync() {
     if (syncInFlight) {
       pushQueued = true;
       return;
     }
     syncInFlight = true;
-    setSyncPill("● Saving…", "#d4d4d4");
+    const versionAtStart = localChangeVersion;
+    setSyncPill("● Publishing…", "#d4d4d4");
+    updatePushButton();
     const snapshot = JSON.stringify({ state });
     try {
       const res = await fetch("/api/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: snapshot,
-        keepalive,
       });
       if (!res.ok) throw new Error(`Sync HTTP ${res.status}`);
       const ack = await res.json().catch(() => ({}));
-      if (!pushQueued) {
+      if (!pushQueued && localChangeVersion === versionAtStart) {
         if (ack.rev) state._rev = Number(ack.rev);
         if (ack.updatedAt) state._updatedAt = Number(ack.updatedAt);
         dirtySync = false;
         try { localStorage.setItem(ASTRA_STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+        setSyncPill("● Published", "#22c55e");
+      } else {
+        dirtySync = true;
+        setSyncPill("● Changes not pushed", "#f59e0b");
       }
-      setSyncPill("● Synced", "#22c55e");
-    } catch (_) {
-      // Keep dirtySync true so the next save or focus retry pushes it!
-      setSyncPill("● Retrying…", "#f59e0b");
+    } catch (err) {
+      dirtySync = true;
+      setSyncPill("● Push failed", "#ef4444");
+      toast(`Publish failed: ${err.message}`);
     } finally {
       syncInFlight = false;
+      updatePushButton();
       if (pushQueued) {
         pushQueued = false;
         pushCloudSync();
@@ -307,7 +322,7 @@
   }
 
   async function pullCloudSync() {
-    if (syncInFlight || dirtySync || syncPushTimer) return;
+    if (syncInFlight || dirtySync) return;
     try {
       const res = await fetch(`/api/sync?t=${Date.now()}`, { cache: "no-store" });
       if (!res.ok) {
@@ -315,7 +330,7 @@
         return;
       }
       const data = await res.json();
-      if (syncInFlight || dirtySync || syncPushTimer) return;
+      if (syncInFlight || dirtySync) return;
       const localRev = Number(state._rev || 0);
       const remoteRev = Number(data.rev || 0);
       const localTs = Number(state._updatedAt || 0);
@@ -328,12 +343,9 @@
 
       if (remoteIsNewer) {
         applyRemoteState(data.state);
-        setSyncPill("● Synced", "#22c55e");
-      } else if (!data.exists && (state.targets.length || state.vault.length || state.curiosity.length || state.projects.length || localTs > 0)) {
-        dirtySync = true;
-        await pushCloudSync();
+        setSyncPill("● Published data loaded", "#22c55e");
       } else {
-        setSyncPill("● Synced", "#22c55e");
+        setSyncPill(data.exists ? "● Published" : "● Not published", data.exists ? "#22c55e" : "#888");
       }
     } catch (_) {
       setSyncPill("● Local only", "#888");
@@ -356,6 +368,7 @@
     if (!skipSync) {
       state._updatedAt = Date.now();
       dirtySync = true;
+      localChangeVersion += 1;
     }
     try {
       localStorage.setItem(ASTRA_STORAGE_KEY, JSON.stringify(state));
@@ -366,15 +379,10 @@
     refreshOptionWheelPreview();
     if (!skipSync) {
       try { syncChannel?.postMessage(state); } catch (_) {}
-      clearTimeout(syncPushTimer);
-      syncPushTimer = setTimeout(() => pushCloudSync(), 120);
+      setSyncPill("● Changes not pushed", "#f59e0b");
+      updatePushButton();
     }
   }
-
-  // Flush any pending save before tab closes or goes background
-  window.addEventListener("pagehide", () => {
-    if (dirtySync) pushCloudSync({ keepalive: true });
-  });
 
   function uid(prefix = "id") {
     return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -1373,7 +1381,10 @@
           <span class="section-kicker" style="color:#888888;">${esc(t.domain || t.subject)} · ${done}/${t.milestones.length} covered</span>
           <h2 class="modal-title" style="font-size:21px; margin-top:2px;">${esc(t.title)}</h2>
         </div>
-        <button class="icon-btn" data-action="close-modal">&times;</button>
+        <div class="row" style="gap:6px;">
+          <button class="cb-btn cb-btn-sm" data-action="edit-item" data-kind="target" data-id="${esc(t.id)}">Edit</button>
+          <button class="icon-btn" data-action="close-modal">&times;</button>
+        </div>
       </div>
       ${t.why ? `<div class="sat-plan-summary" style="margin-bottom:14px; white-space:pre-wrap;">${esc(t.why)}</div>` : ""}
       <ul class="vt-list">
@@ -1437,6 +1448,7 @@
                     <span class="small faint" style="margin-left:auto;">${esc(c.source)} · ${esc(c.createdAt)}</span>
                   </div>
                   <div class="row wrap" style="gap:6px; padding-top:10px; border-top:1px solid var(--cb-line);">
+                    <button class="cb-btn cb-btn-sm" data-action="edit-item" data-kind="curiosity" data-id="${esc(c.id)}">Edit</button>
                     <button class="cb-btn cb-btn-sm" data-action="curiosity-to-target" data-id="${c.id}">→ Target</button>
                     <button class="cb-btn cb-btn-sm" data-action="curiosity-to-project" data-id="${c.id}">→ Project</button>
                     <button class="cb-btn cb-btn-sm" data-action="curiosity-to-vault" data-id="${c.id}">→ Research Note</button>
@@ -1556,7 +1568,10 @@
             ? `
             <div class="row-between wrap" style="margin-bottom:8px;">
               <span class="tag tag-amber">${esc(active.type)} · ${esc(active.credibility)}</span>
-              <span class="small faint">${esc(active.updatedAt)}</span>
+              <div class="row" style="gap:8px;">
+                <span class="small faint">${esc(active.updatedAt)}</span>
+                <button class="cb-btn cb-btn-sm" data-action="edit-item" data-kind="vault" data-id="${esc(active.id)}">Edit</button>
+              </div>
             </div>
             <h2 class="card-title-lg">${esc(active.title)}</h2>
             <p class="muted small" style="margin:6px 0 12px;">${esc(active.summary)}</p>
@@ -1598,7 +1613,10 @@
                 </div>
                 <h2 class="card-title-lg" style="margin:0;">${esc(p.title)}</h2>
               </div>
-              <button class="cb-btn cb-btn-sm" data-action="add-project-task" data-id="${p.id}">+ Add task</button>
+              <div class="row" style="gap:6px;">
+                <button class="cb-btn cb-btn-sm" data-action="edit-item" data-kind="project" data-id="${esc(p.id)}">Edit</button>
+                <button class="cb-btn cb-btn-sm" data-action="add-project-task" data-id="${p.id}">+ Add task</button>
+              </div>
             </div>
             <p class="muted small" style="margin:8px 0 10px;">${esc(p.goal)}</p>
             ${renderTickMeter(p.tasks.length ? Math.round((p.tasks.filter((t) => t.col === "Done").length / p.tasks.length) * 100) : 0, 32)}
@@ -1990,6 +2008,81 @@
     setTimeout(() => document.getElementById("qc-input")?.focus(), 40);
   }
 
+  function openEditItemModal(kind, id) {
+    const collections = {
+      target: state.targets,
+      curiosity: state.curiosity,
+      vault: state.vault,
+      project: state.projects,
+    };
+    const item = collections[kind]?.find((entry) => entry.id === id);
+    if (!item) {
+      toast("That item is no longer available to edit.");
+      return;
+    }
+
+    let fields = "";
+    let title = "";
+    if (kind === "target") {
+      title = "Edit target";
+      fields = `
+        <label class="field"><span class="field-label">Title</span><input class="input" name="title" value="${esc(item.title)}" required /></label>
+        <div class="grid-2">
+          <label class="field"><span class="field-label">Type</span><select class="select" name="type">${Object.entries(TARGET_TYPES).map(([key, type]) => `<option value="${key}" ${item.type === key ? "selected" : ""}>${esc(type.label)}</option>`).join("")}</select></label>
+          <label class="field"><span class="field-label">Subject</span><input class="input" name="subject" value="${esc(item.subject)}" required /></label>
+        </div>
+        <label class="field"><span class="field-label">Why it matters</span><textarea class="textarea" name="why">${esc(item.why)}</textarea></label>
+        <label class="field"><span class="field-label">Topics (one per line)</span><textarea class="textarea" name="milestones">${esc(item.milestones.map((milestone) => milestone.text).join("\n"))}</textarea></label>`;
+    } else if (kind === "curiosity") {
+      title = "Edit curiosity";
+      const statuses = [...new Set([...CURIOSITY_STATUSES, item.status])];
+      fields = `
+        <label class="field"><span class="field-label">Question or idea</span><textarea class="textarea" name="question" required>${esc(item.question)}</textarea></label>
+        <div class="grid-2">
+          <label class="field"><span class="field-label">Subject</span><input class="input" name="subject" value="${esc(item.subject)}" required /></label>
+          <label class="field"><span class="field-label">Status</span><select class="select" name="status">${statuses.map((status) => `<option value="${esc(status)}" ${item.status === status ? "selected" : ""}>${esc(status)}</option>`).join("")}</select></label>
+        </div>
+        <label class="field"><span class="field-label">Suggested next action</span><textarea class="textarea" name="suggestedAction">${esc(item.suggestedAction)}</textarea></label>
+        <label class="field"><span class="field-label">Concepts (comma separated)</span><input class="input" name="concepts" value="${esc((item.concepts || []).join(", "))}" /></label>
+        <label class="field"><span class="field-label">Source</span><input class="input" name="source" value="${esc(item.source)}" /></label>`;
+    } else if (kind === "vault") {
+      title = "Edit vault item";
+      fields = `
+        <label class="field"><span class="field-label">Title</span><input class="input" name="title" value="${esc(item.title)}" required /></label>
+        <div class="grid-2">
+          <label class="field"><span class="field-label">Type</span><select class="select" name="type">${VAULT_TYPES.map((type) => `<option value="${esc(type)}" ${item.type === type ? "selected" : ""}>${esc(type)}</option>`).join("")}</select></label>
+          <label class="field"><span class="field-label">Subject</span><input class="input" name="subject" value="${esc(item.subject)}" required /></label>
+        </div>
+        <label class="field"><span class="field-label">Concepts (comma separated)</span><input class="input" name="concepts" value="${esc((item.concepts || []).join(", "))}" /></label>
+        <label class="field"><span class="field-label">Summary</span><textarea class="textarea" name="summary" required>${esc(item.summary)}</textarea></label>
+        <label class="field"><span class="field-label">Body / code</span><textarea class="textarea" name="body">${esc(item.body)}</textarea></label>
+        <label class="field"><span class="field-label">Credibility / source</span><input class="input" name="credibility" value="${esc(item.credibility)}" /></label>`;
+    } else {
+      title = "Edit project";
+      fields = `
+        <label class="field"><span class="field-label">Title</span><input class="input" name="title" value="${esc(item.title)}" required /></label>
+        <label class="field"><span class="field-label">Goal</span><textarea class="textarea" name="goal" required>${esc(item.goal)}</textarea></label>
+        <div class="grid-2">
+          <label class="field"><span class="field-label">Status</span><input class="input" name="status" value="${esc(item.status)}" required /></label>
+          <label class="field"><span class="field-label">Origin curiosity</span><input class="input" name="originCuriosity" value="${esc(item.originCuriosity)}" /></label>
+        </div>
+        <label class="field"><span class="field-label">Required knowledge (comma separated)</span><input class="input" name="requiredKnowledge" value="${esc((item.requiredKnowledge || []).join(", "))}" /></label>`;
+    }
+
+    openModal(`
+      <div class="modal-header">
+        <div><span class="section-kicker">Your Noir data</span><h2 class="modal-title">${title}</h2></div>
+        <button class="icon-btn" data-action="close-modal">&times;</button>
+      </div>
+      <form id="edit-item-form" class="stack-sm" data-kind="${kind}" data-id="${esc(item.id)}">
+        ${fields}
+        <div class="modal-footer">
+          <button type="button" class="cb-btn btn-ghost" data-action="close-modal">Cancel</button>
+          <button type="submit" class="cb-btn cb-btn-ink">Save changes</button>
+        </div>
+      </form>`);
+  }
+
   function openSettingsModal() {
     openModal(`
       <div class="modal-header">
@@ -2289,6 +2382,7 @@
 
     if (a === "nav") navigate(el.dataset.view);
     else if (a === "close-modal") closeModal();
+    else if (a === "edit-item") openEditItemModal(el.dataset.kind, el.dataset.id);
     else if (a === "log-study-session") {
       const targetKey = activeDomain === "All domains" ? "Math" : activeDomain;
       const entry = state.streaks?.[targetKey];
@@ -2421,13 +2515,72 @@
     else if (a === "export-portfolio") exportPortfolioMd();
     else if (a === "reset-demo-data" && confirm("Reset Astra OS to default seed data?")) {
       state = createSeedState(); state.theme = "light"; state.palette = "pastel";
-      selectedVaultId = state.vault[0].id; applyAppearance("light", "pastel"); closeModal(); renderView(); toast("Reset complete.");
+      selectedVaultId = state.vault[0]?.id || null; applyAppearance("light", "pastel"); saveState(); closeModal(); renderView(); toast("Reset complete. Press Push to publish it.");
     }
   });
 
   document.addEventListener("submit", (e) => {
     const f = e.target;
-    if (f.id === "quick-capture-form" || f.id === "manual-capture-form") {
+    if (f.id === "edit-item-form") {
+      e.preventDefault();
+      const collections = {
+        target: state.targets,
+        curiosity: state.curiosity,
+        vault: state.vault,
+        project: state.projects,
+      };
+      const item = collections[f.dataset.kind]?.find((entry) => entry.id === f.dataset.id);
+      if (!item) {
+        toast("That item is no longer available to edit.");
+        closeModal();
+        return;
+      }
+      const fd = new FormData(f);
+      const listValue = (name) => String(fd.get(name) || "").split(",").map((value) => value.trim()).filter(Boolean);
+
+      if (f.dataset.kind === "target") {
+        item.title = String(fd.get("title")).trim();
+        item.type = String(fd.get("type"));
+        item.subject = String(fd.get("subject")).trim();
+        item.why = String(fd.get("why") || "").trim();
+        const existingByText = new Map();
+        item.milestones.forEach((milestone) => {
+          if (!existingByText.has(milestone.text)) existingByText.set(milestone.text, []);
+          existingByText.get(milestone.text).push(milestone);
+        });
+        item.milestones = String(fd.get("milestones") || "").split("\n").map((text) => text.trim()).filter(Boolean).map((text) => {
+          const existing = existingByText.get(text)?.shift();
+          return existing || { id: uid("m"), text, done: false };
+        });
+      } else if (f.dataset.kind === "curiosity") {
+        item.question = String(fd.get("question")).trim();
+        item.subject = String(fd.get("subject")).trim();
+        item.status = String(fd.get("status"));
+        item.suggestedAction = String(fd.get("suggestedAction") || "").trim();
+        item.concepts = listValue("concepts");
+        item.source = String(fd.get("source") || "").trim();
+      } else if (f.dataset.kind === "vault") {
+        item.title = String(fd.get("title")).trim();
+        item.type = String(fd.get("type"));
+        item.subject = String(fd.get("subject")).trim();
+        item.concepts = listValue("concepts");
+        item.summary = String(fd.get("summary")).trim();
+        item.body = String(fd.get("body") || "");
+        item.credibility = String(fd.get("credibility") || "").trim();
+        item.updatedAt = "Just now";
+      } else {
+        item.title = String(fd.get("title")).trim();
+        item.goal = String(fd.get("goal")).trim();
+        item.status = String(fd.get("status")).trim();
+        item.originCuriosity = String(fd.get("originCuriosity") || "").trim();
+        item.requiredKnowledge = listValue("requiredKnowledge");
+      }
+
+      saveState();
+      closeModal();
+      renderView();
+      toast("Changes saved on this device. Press Push to publish them.");
+    } else if (f.id === "quick-capture-form" || f.id === "manual-capture-form") {
       e.preventDefault();
       const fd = new FormData(f);
       const q = String(fd.get("question") || "").trim();
@@ -2536,6 +2689,7 @@
 
   // Shell controls
   document.getElementById("quick-capture-btn")?.addEventListener("click", openQuickCaptureModal);
+  document.getElementById("push-data-btn")?.addEventListener("click", () => pushCloudSync());
   document.getElementById("dock-search-btn")?.addEventListener("click", openGlobalSearchModal);
   document.getElementById("open-settings-btn")?.addEventListener("click", openSettingsModal);
   document.getElementById("dock-theme-btn")?.addEventListener("click", () => applyAppearance(state.theme === "dark" || state.theme === "midnight" ? "light" : "dark", state.palette));
@@ -2865,23 +3019,18 @@
   // Boot (skipSync so a fresh device never overwrites cloud data before pulling!)
   initAppleEmojis();
   applyAppearance(state.theme, state.palette, true);
+  updatePushButton();
   updateBadges();
   renderView();
   initRandomLetterSwapNav();
   initOptionWheel();
 
-  // Start real-time sync loop (pull immediately, retry dirty saves, flush on hide)
+  // Load published data without publishing local edits automatically.
   pullCloudSync();
   setInterval(() => {
-    if (dirtySync && !syncInFlight) pushCloudSync();
-    else if (document.visibilityState === "visible") pullCloudSync();
+    if (document.visibilityState === "visible") pullCloudSync();
   }, 3000);
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden" && dirtySync) {
-      pushCloudSync({ keepalive: true });
-    } else if (document.visibilityState === "visible") {
-      if (dirtySync && !syncInFlight) pushCloudSync();
-      else pullCloudSync();
-    }
+    if (document.visibilityState === "visible") pullCloudSync();
   });
 })();
