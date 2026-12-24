@@ -225,6 +225,10 @@
   let selectedVaultId = state.vault[0]?.id || null;
   let showConceptMap = false;
   let captureDraft = null;
+  let mcpServers = [];
+  let mcpVaultPassphrase = null;
+  const mcpConnections = new Map();
+  const mcpDiscoveries = new Map();
 
   /* ---------- Persistence & Helpers ---------- */
   function loadState() {
@@ -2084,6 +2088,7 @@
   }
 
   function openSettingsModal() {
+    const vaultRecord = localStorage.getItem(NoirMcp.VAULT_KEY);
     openModal(`
       <div class="modal-header">
         <div><span class="section-kicker">Corbel Appearance &amp; Privacy</span><h2 class="modal-title">Settings</h2></div>
@@ -2120,8 +2125,105 @@
           <button class="cb-btn" data-action="export-portfolio">Export Project Portfolio (.md)</button>
           <button class="cb-btn btn-danger" data-action="reset-demo-data">Reset to default seed data</button>
         </div>
+        <div class="stack-sm" style="padding-top:12px; border-top:1px solid var(--cb-line);">
+          <div class="field-label">External MCP servers</div>
+          <p class="muted">Incoming connections are stored encrypted on this device and are never included in NØIR sync or backups. Only remote Streamable HTTP endpoints are supported; imported commands and other transports are rejected.</p>
+          ${!vaultRecord ? `
+            <p class="muted">Create a local vault passphrase to protect MCP credentials. You’ll need it again when reopening NØIR.</p>
+            <form id="mcp-vault-create-form" class="stack-sm">
+              <label class="field"><span class="field-label">Vault passphrase (12+ characters)</span><input class="input" type="password" name="passphrase" autocomplete="new-password" minlength="12" required /></label>
+              <label class="field"><span class="field-label">Confirm passphrase</span><input class="input" type="password" name="confirm" autocomplete="new-password" minlength="12" required /></label>
+              <button class="cb-btn cb-btn-ink" type="submit">Create encrypted vault</button>
+            </form>
+          ` : !mcpVaultPassphrase ? `
+            <form id="mcp-vault-unlock-form" class="stack-sm">
+              <label class="field"><span class="field-label">Vault passphrase</span><input class="input" type="password" name="passphrase" autocomplete="current-password" required /></label>
+              <button class="cb-btn cb-btn-ink" type="submit">Unlock local vault</button>
+            </form>
+          ` : `
+            <div class="stack-sm">${mcpServers.length ? mcpServers.map((server) => {
+              const client = mcpConnections.get(server.id);
+              const discovery = mcpDiscoveries.get(server.id);
+              return `<div class="stack-sm" style="padding:10px; border:1px solid var(--cb-line); border-radius:12px;">
+                <div><b>${esc(server.name)}</b> <span class="muted">· ${client?.connected ? "Connected" : "Disconnected"}</span></div>
+                <div class="muted">${esc(server.url)}</div>
+                ${server.description ? `<div class="muted">${esc(server.description)}</div>` : ""}
+                <div class="grid-2">
+                  <button class="cb-btn" data-action="mcp-connect" data-id="${esc(server.id)}">${client?.connected ? "Reconnect / refresh" : "Connect &amp; discover"}</button>
+                  <button class="cb-btn" data-action="mcp-disconnect" data-id="${esc(server.id)}" ${client?.connected ? "" : "disabled"}>Disconnect</button>
+                </div>
+                <div class="grid-2">
+                  <button class="cb-btn" data-action="mcp-edit" data-id="${esc(server.id)}">Edit</button>
+                  <button class="cb-btn btn-danger" data-action="mcp-remove" data-id="${esc(server.id)}">Remove</button>
+                </div>
+                ${discovery ? `
+                  <div class="muted">Discovered ${discovery.tools.length} tools, ${discovery.resources.length} resources, ${discovery.prompts.length} prompts.</div>
+                  ${discovery.tools.map((tool) => `<div class="stack-sm" style="padding:8px 0; border-top:1px solid var(--cb-line);">
+                    <b>${esc(tool.name || "Unnamed tool")}</b>
+                    <span class="muted">${esc(tool.description || "No description provided.")}</span>
+                    <button class="cb-btn cb-btn-sm" data-action="mcp-call-tool" data-id="${esc(server.id)}" data-tool="${esc(tool.name || "")}">Review &amp; invoke</button>
+                  </div>`).join("")}
+                  ${discovery.resources.map((resource, index) => `<button class="cb-btn cb-btn-sm" data-action="mcp-read-resource" data-id="${esc(server.id)}" data-index="${index}">Read resource: ${esc(resource.name || resource.uri || "Unnamed resource")}</button>`).join("")}
+                  ${discovery.prompts.map((prompt, index) => `<button class="cb-btn cb-btn-sm" data-action="mcp-get-prompt" data-id="${esc(server.id)}" data-index="${index}">Get prompt: ${esc(prompt.name || "Unnamed prompt")}</button>`).join("")}
+                ` : ""}
+              </div>`;
+            }).join("") : `<p class="muted">No external MCP servers configured.</p>`}
+              <div class="grid-2">
+                <button class="cb-btn cb-btn-ink" data-action="mcp-add">Add server</button>
+                <button class="cb-btn" data-action="mcp-import">Import JSON</button>
+              </div>
+              <button class="cb-btn" data-action="mcp-lock">Lock credential vault</button>
+            </div>
+          `}
+        </div>
+        <div class="stack-sm" style="padding-top:12px; border-top:1px solid var(--cb-line);">
+          <div class="field-label">Outgoing MCP for external clients</div>
+          <p class="muted">NØIR exposes read-only targets, vault, and projects at <code>/api/mcp</code>. Configure a private <code>NOIR_MCP_TOKEN</code> (at least 32 characters) in the server environment and give it only to trusted clients. Incoming server credentials are unrelated to this endpoint.</p>
+        </div>
       </div>
       <div class="modal-footer"><button class="cb-btn cb-btn-ink" data-action="close-modal">Done</button></div>`);
+  }
+
+  function openMcpServerModal(server = null) {
+    openModal(`
+      <div class="modal-header">
+        <div><span class="section-kicker">External MCP · Incoming</span><h2 class="modal-title">${server ? "Edit server" : "Add server"}</h2></div>
+        <button class="icon-btn" data-action="close-modal">&times;</button>
+      </div>
+      <form id="mcp-server-form" class="stack-sm" data-id="${esc(server?.id || "")}">
+        <label class="field"><span class="field-label">Server name</span><input class="input" name="name" maxlength="80" value="${esc(server?.name || "")}" required /></label>
+        <label class="field"><span class="field-label">MCP endpoint URL</span><input class="input" name="url" type="url" value="${esc(server?.url || "")}" placeholder="https://example.com/mcp" required /></label>
+        <div class="grid-2">
+          <label class="field"><span class="field-label">Authentication header name (optional)</span><input class="input" name="headerName" value="${esc(server?.headerName || "")}" autocomplete="off" /></label>
+          <label class="field"><span class="field-label">Authentication header value (optional)</span><input class="input" name="headerValue" type="password" autocomplete="new-password" placeholder="${server ? "Leave blank to keep saved value" : "Not shown after saving"}" /></label>
+        </div>
+        <label class="field"><span class="field-label">Description (optional)</span><textarea class="textarea" name="description" maxlength="500">${esc(server?.description || "")}</textarea></label>
+        <p class="muted">Only HTTPS endpoints are allowed (HTTP localhost for development). Credentials are encrypted with your local vault passphrase and sent only to this endpoint when you connect.</p>
+        <div class="modal-footer"><button type="button" class="cb-btn btn-ghost" data-action="close-modal">Cancel</button><button type="submit" class="cb-btn cb-btn-ink">Save server</button></div>
+      </form>`);
+  }
+
+  function openMcpImportModal() {
+    openModal(`
+      <div class="modal-header">
+        <div><span class="section-kicker">External MCP · Incoming</span><h2 class="modal-title">Import server JSON</h2></div>
+        <button class="icon-btn" data-action="close-modal">&times;</button>
+      </div>
+      <form id="mcp-import-form" class="stack-sm">
+        <label class="field"><span class="field-label">MCP server configuration (input is masked)</span><input class="input" type="password" name="configuration" autocomplete="off" maxlength="100000" required placeholder='{"mcpServers":{"docs":{"url":"https://example.com/mcp","headers":{"Authorization":"Bearer …"}}}}' /></label>
+        <p class="muted">Supports remote HTTP MCP servers with URL and optional headers. Unsupported fields, command transports, and auth schemes are reported rather than silently ignored.</p>
+        <div class="modal-footer"><button type="button" class="cb-btn btn-ghost" data-action="close-modal">Cancel</button><button type="submit" class="cb-btn cb-btn-ink">Validate &amp; import</button></div>
+      </form>`);
+  }
+
+  async function saveMcpVault(servers = mcpServers) {
+    const encrypted = await NoirMcp.encryptVault(mcpVaultPassphrase, servers);
+    localStorage.setItem(NoirMcp.VAULT_KEY, JSON.stringify(encrypted));
+    mcpServers = servers;
+  }
+
+  function openMcpResultModal(title, result) {
+    openModal(`<div class="modal-header"><div><span class="section-kicker">Untrusted external MCP response</span><h2 class="modal-title">${esc(title)}</h2></div><button class="icon-btn" data-action="close-modal">&times;</button></div><pre class="muted" style="white-space:pre-wrap; overflow-wrap:anywhere; max-height:55vh; overflow:auto;">${esc(JSON.stringify(result, null, 2))}</pre><div class="modal-footer"><button class="cb-btn cb-btn-ink" data-action="close-modal">Close</button></div>`);
   }
 
   function openEvidenceModal(targetId) {
@@ -2370,7 +2472,7 @@
   }
 
   /* ---------- Events ---------- */
-  document.addEventListener("click", (e) => {
+  document.addEventListener("click", async (e) => {
     const navBtn = e.target.closest("[data-view]");
     if (navBtn && (navBtn.classList.contains("cb-pill-tab") || navBtn.id === "dock-capture-nav")) {
       navigate(navBtn.dataset.view);
@@ -2382,6 +2484,88 @@
 
     if (a === "nav") navigate(el.dataset.view);
     else if (a === "close-modal") closeModal();
+    else if (a === "mcp-add") openMcpServerModal();
+    else if (a === "mcp-import") openMcpImportModal();
+    else if (a === "mcp-edit") openMcpServerModal(mcpServers.find((server) => server.id === el.dataset.id));
+    else if (a === "mcp-lock") {
+      for (const client of mcpConnections.values()) client.disconnect();
+      mcpConnections.clear();
+      mcpDiscoveries.clear();
+      mcpServers = [];
+      mcpVaultPassphrase = null;
+      openSettingsModal();
+    }
+    else if (a === "mcp-connect") {
+      const server = mcpServers.find((item) => item.id === el.dataset.id);
+      if (!server) return;
+      await mcpConnections.get(server.id)?.disconnect();
+      const client = new NoirMcp.RemoteMcpClient(server);
+      mcpConnections.set(server.id, client);
+      try {
+        const discovery = await client.connect();
+        mcpDiscoveries.set(server.id, discovery);
+        openSettingsModal();
+        toast(`Connected to ${server.name}.`);
+      } catch (error) {
+        await client.disconnect();
+        mcpConnections.delete(server.id);
+        mcpDiscoveries.delete(server.id);
+        toast(`MCP connection failed: ${error.message}`);
+        openSettingsModal();
+      }
+    }
+    else if (a === "mcp-disconnect") {
+      await mcpConnections.get(el.dataset.id)?.disconnect();
+      mcpConnections.delete(el.dataset.id);
+      mcpDiscoveries.delete(el.dataset.id);
+      openSettingsModal();
+    }
+    else if (a === "mcp-remove") {
+      const server = mcpServers.find((item) => item.id === el.dataset.id);
+      if (!server || !confirm(`Remove the MCP server "${server.name}" and its saved credentials?`)) return;
+      try {
+        await saveMcpVault(mcpServers.filter((item) => item.id !== server.id));
+        await mcpConnections.get(server.id)?.disconnect();
+        mcpConnections.delete(server.id);
+        mcpDiscoveries.delete(server.id);
+        openSettingsModal();
+        toast("MCP server removed.");
+      } catch (error) {
+        toast(`Could not save the MCP vault: ${error.message}`);
+      }
+    }
+    else if (a === "mcp-call-tool") {
+      const server = mcpServers.find((item) => item.id === el.dataset.id);
+      const client = mcpConnections.get(el.dataset.id);
+      const tool = mcpDiscoveries.get(el.dataset.id)?.tools.find((item) => item.name === el.dataset.tool);
+      if (!server || !client?.connected || !tool) return;
+      if (!confirm(`Allow "${server.name}" to invoke external tool "${tool.name}"?\n\n${tool.description || "No description provided."}\n\nExternal tool output is untrusted. Continue only if you trust this server and tool.`)) return;
+      const rawArgs = prompt("Enter JSON arguments for this external tool:", "{}");
+      if (rawArgs === null) return;
+      try {
+        const args = JSON.parse(rawArgs);
+        if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error("Tool arguments must be a JSON object.");
+        openMcpResultModal(`${server.name}: ${tool.name}`, await client.callTool(tool.name, args));
+      } catch (error) {
+        toast(`External tool call failed: ${error.message}`);
+      }
+    }
+    else if (a === "mcp-read-resource" || a === "mcp-get-prompt") {
+      const server = mcpServers.find((item) => item.id === el.dataset.id);
+      const client = mcpConnections.get(el.dataset.id);
+      const discovery = mcpDiscoveries.get(el.dataset.id);
+      const entry = a === "mcp-read-resource" ? discovery?.resources[Number(el.dataset.index)] : discovery?.prompts[Number(el.dataset.index)];
+      if (!server || !client?.connected || !entry) return;
+      const operation = a === "mcp-read-resource" ? "resources/read" : "prompts/get";
+      const label = a === "mcp-read-resource" ? entry.name || entry.uri : entry.name;
+      if (!confirm(`Request external ${a === "mcp-read-resource" ? "resource" : "prompt"} "${label}" from "${server.name}"? The response is untrusted.`)) return;
+      try {
+        const args = a === "mcp-read-resource" ? { uri: entry.uri } : { name: entry.name, arguments: {} };
+        openMcpResultModal(`${server.name}: ${label}`, await client.request(operation, args));
+      } catch (error) {
+        toast(`External MCP request failed: ${error.message}`);
+      }
+    }
     else if (a === "edit-item") openEditItemModal(el.dataset.kind, el.dataset.id);
     else if (a === "log-study-session") {
       const targetKey = activeDomain === "All domains" ? "Math" : activeDomain;
@@ -2521,7 +2705,117 @@
 
   document.addEventListener("submit", (e) => {
     const f = e.target;
-    if (f.id === "edit-item-form") {
+    if (f.id === "mcp-vault-create-form") {
+      e.preventDefault();
+      const fd = new FormData(f);
+      const passphrase = String(fd.get("passphrase") || "");
+      if (passphrase !== String(fd.get("confirm") || "")) {
+        toast("Vault passphrases do not match.");
+        return;
+      }
+      mcpVaultPassphrase = passphrase;
+      mcpServers = [];
+      saveMcpVault().then(() => {
+        openSettingsModal();
+        toast("Encrypted local MCP vault created.");
+      }).catch((error) => {
+        mcpVaultPassphrase = null;
+        toast(`Could not create the MCP vault: ${error.message}`);
+      });
+    } else if (f.id === "mcp-vault-unlock-form") {
+      e.preventDefault();
+      const passphrase = String(new FormData(f).get("passphrase") || "");
+      try {
+        const record = JSON.parse(localStorage.getItem(NoirMcp.VAULT_KEY) || "null");
+        NoirMcp.decryptVault(passphrase, record).then((servers) => {
+          mcpVaultPassphrase = passphrase;
+          mcpServers = servers;
+          openSettingsModal();
+        }).catch((error) => toast(error.message));
+      } catch (_) {
+        toast("Could not read the local MCP vault.");
+      }
+    } else if (f.id === "mcp-server-form") {
+      e.preventDefault();
+      const fd = new FormData(f);
+      const previous = mcpServers.find((server) => server.id === f.dataset.id);
+      try {
+        const name = String(fd.get("name") || "").trim();
+        if (!name || name.length > 80) throw new Error("Server names must be 1–80 characters.");
+        const url = NoirMcp.validateEndpoint(fd.get("url"));
+        const headerName = String(fd.get("headerName") || "").trim();
+        const headerValue = String(fd.get("headerValue") || "");
+        let headers = previous ? { ...previous.headers } : {};
+        if (headerName) {
+          const previousHeader = previous?.headers?.[headerName];
+          const value = headerValue || previousHeader || "";
+          if (!value) throw new Error("Enter an authentication value for the selected header.");
+          headers[headerName] = value;
+          headers = NoirMcp.validateHeaders(headers);
+        } else if (headerValue) {
+          throw new Error("Enter an authentication header name for the value.");
+        } else {
+          headers = {};
+        }
+        if (mcpServers.some((server) => server.id !== previous?.id && server.name.toLowerCase() === name.toLowerCase()) &&
+            !confirm(`A server named "${name}" already exists. Keep both?`)) return;
+        const saved = {
+          id: previous?.id || uid("mcp"),
+          name,
+          url,
+          description: String(fd.get("description") || "").trim().slice(0, 500),
+          headerName,
+          headers,
+        };
+        const nextServers = previous
+          ? mcpServers.map((server) => server.id === previous.id ? saved : server)
+          : [...mcpServers, saved];
+        saveMcpVault(nextServers).then(async () => {
+          if (previous) {
+            await mcpConnections.get(previous.id)?.disconnect();
+            mcpConnections.delete(previous.id);
+            mcpDiscoveries.delete(previous.id);
+          }
+          openSettingsModal();
+          toast("MCP server configuration saved in the encrypted local vault.");
+        }).catch((error) => toast(`Could not save the MCP vault: ${error.message}`));
+      } catch (error) {
+        toast(error.message);
+      }
+    } else if (f.id === "mcp-import-form") {
+      e.preventDefault();
+      try {
+        const imported = NoirMcp.parseImport(new FormData(f).get("configuration"));
+        const overlaps = imported.filter((incoming) => mcpServers.some((server) => server.name.toLowerCase() === incoming.name.toLowerCase()));
+        if (overlaps.length && !confirm(`Replace ${overlaps.length} existing server configuration(s) with the imported entries?`)) return;
+        const replacedIds = [];
+        let nextServers = [...mcpServers];
+        for (const incoming of imported) {
+          const previous = nextServers.find((server) => server.name.toLowerCase() === incoming.name.toLowerCase());
+          if (previous) {
+            replacedIds.push(previous.id);
+          }
+          const saved = {
+            ...incoming,
+            id: previous?.id || uid("mcp"),
+            headerName: Object.keys(incoming.headers)[0] || "",
+          };
+          if (previous) nextServers = nextServers.map((server) => server.id === previous.id ? saved : server);
+          else nextServers.push(saved);
+        }
+        saveMcpVault(nextServers).then(async () => {
+          for (const id of replacedIds) {
+            await mcpConnections.get(id)?.disconnect();
+            mcpConnections.delete(id);
+            mcpDiscoveries.delete(id);
+          }
+          openSettingsModal();
+          toast(`Imported ${imported.length} MCP server${imported.length === 1 ? "" : "s"} into the encrypted local vault.`);
+        }).catch((error) => toast(`Could not save the MCP vault: ${error.message}`));
+      } catch (error) {
+        toast(error.message);
+      }
+    } else if (f.id === "edit-item-form") {
       e.preventDefault();
       const collections = {
         target: state.targets,

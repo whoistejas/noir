@@ -8,6 +8,7 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const { createMcpHandler } = require("./mcp-server");
 
 const ROOT = __dirname;
 const PORT = Number(process.env.PORT || 8765);
@@ -122,6 +123,23 @@ const server = http.createServer(async (req, res) => {
   const pathname = parsed.pathname;
 
   try {
+    if (pathname === "/api/mcp") {
+      if (req.method !== "OPTIONS") {
+        try {
+          req.body = await readBody(req);
+        } catch (_) {
+          return sendJson(res, 400, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Invalid JSON request." } });
+        }
+      }
+      const mcpHandler = createMcpHandler(async () => {
+        const syncFile = path.join(ROOT, ".sync-state.json");
+        if (!fs.existsSync(syncFile)) return {};
+        const saved = JSON.parse(fs.readFileSync(syncFile, "utf8") || "{}");
+        return saved?.state && typeof saved.state === "object" ? saved.state : saved;
+      });
+      return await mcpHandler(req, res);
+    }
+
     /* ---------- Local Cross-Tab / Cross-Device Sync Endpoint ---------- */
     const syncFile = path.join(ROOT, ".sync-state.json");
     if (pathname === "/api/sync" && req.method === "GET") {
