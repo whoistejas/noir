@@ -2127,7 +2127,7 @@
         </div>
         <div class="stack-sm" style="padding-top:12px; border-top:1px solid var(--cb-line);">
           <div class="field-label">External MCP servers</div>
-          <p class="muted">Incoming connections are stored encrypted on this device and are never included in NØIR sync or backups. Only remote Streamable HTTP endpoints are supported; imported commands and other transports are rejected.</p>
+          <p class="muted">Optional incoming-server credentials are encrypted only in this browser. The vault passphrase is local and is not required to use NØIR's outgoing MCP configuration on another device. Only remote Streamable HTTP endpoints are supported; imported commands and other transports are rejected.</p>
           ${!vaultRecord ? `
             <p class="muted">Create a local vault passphrase to protect MCP credentials. You’ll need it again when reopening NØIR.</p>
             <form id="mcp-vault-create-form" class="stack-sm">
@@ -2178,7 +2178,12 @@
         </div>
         <div class="stack-sm" style="padding-top:12px; border-top:1px solid var(--cb-line);">
           <div class="field-label">Outgoing MCP for external clients</div>
-          <p class="muted">NØIR exposes read-only targets, vault, and projects at <code>/api/mcp</code>. Configure a private <code>NOIR_MCP_TOKEN</code> (at least 32 characters) in the server environment and give it only to trusted clients. Incoming server credentials are unrelated to this endpoint.</p>
+          <p class="muted">Copy this configuration into ChatGPT, Gemini, Genesis, or another MCP-compatible app. It authorizes that app to read and change approved NØIR data. Only share it with apps you trust.</p>
+          <div class="grid-2">
+            <button class="cb-btn cb-btn-ink" data-action="mcp-copy-config">Copy NØIR mcpServers JSON</button>
+            <button class="cb-btn" data-action="mcp-reset-config">Reset outgoing access</button>
+          </div>
+          <p class="muted">This outgoing access credential is separate from the local incoming-server vault. It does not use or require the vault passphrase on another device.</p>
         </div>
       </div>
       <div class="modal-footer"><button class="cb-btn cb-btn-ink" data-action="close-modal">Done</button></div>`);
@@ -2484,6 +2489,41 @@
 
     if (a === "nav") navigate(el.dataset.view);
     else if (a === "close-modal") closeModal();
+    else if (a === "mcp-copy-config") {
+      try {
+        const response = await fetch("/api/mcp/setup", { method: "GET", cache: "no-store" });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || typeof data.token !== "string" || data.token.length < 32) {
+          throw new Error(data.error || "Outgoing MCP access is not configured on this server.");
+        }
+        const config = NoirMcp.buildOutgoingConfig(window.location.origin, data.token);
+        const text = JSON.stringify(config, null, 2);
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(text);
+          toast("NØIR mcpServers JSON copied. Paste it into a trusted AI app.");
+        } else {
+          downloadFile("noir-mcp.json", text, "application/json");
+          toast("NØIR mcpServers JSON downloaded. Import it into a trusted AI app.");
+        }
+      } catch (error) {
+        toast(`Could not prepare outgoing MCP: ${error.message}`);
+      }
+    }
+    else if (a === "mcp-reset-config") {
+      if (!confirm("Reset outgoing MCP access? Existing AI app configurations will stop working.")) return;
+      try {
+        const response = await fetch("/api/mcp/setup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reset: true }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || typeof data.token !== "string") throw new Error(data.error || "Could not reset outgoing MCP access.");
+        toast("Outgoing MCP access was reset. Copy the new configuration to update your AI app.");
+      } catch (error) {
+        toast(`Could not reset outgoing MCP: ${error.message}`);
+      }
+    }
     else if (a === "mcp-add") openMcpServerModal();
     else if (a === "mcp-import") openMcpImportModal();
     else if (a === "mcp-edit") openMcpServerModal(mcpServers.find((server) => server.id === el.dataset.id));

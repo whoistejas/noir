@@ -2,3 +2,4 @@
 node_modules
 fonts/static/
 .sync-state.json
+.mcp-credential.json

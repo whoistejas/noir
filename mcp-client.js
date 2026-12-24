@@ -179,6 +179,21 @@
     }
   }
 
+  function buildOutgoingConfig(origin, token) {
+    if (typeof origin !== "string" || typeof token !== "string" || token.length < 32) {
+      throw new Error("Outgoing MCP is not configured.");
+    }
+    const endpoint = validateEndpoint(`${origin.replace(/\/$/, "")}/api/mcp`);
+    return {
+      mcpServers: {
+        noir: {
+          url: endpoint,
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      },
+    };
+  }
+
   class RemoteMcpClient {
     constructor(server) {
       this.server = server;
@@ -315,7 +330,7 @@
     }
   }
 
-  const api = { PROTOCOL_VERSION, VAULT_KEY, validateEndpoint, validateHeaders, validateServer, parseImport, encryptVault, decryptVault, RemoteMcpClient };
+  const api = { PROTOCOL_VERSION, VAULT_KEY, validateEndpoint, validateHeaders, validateServer, parseImport, buildOutgoingConfig, encryptVault, decryptVault, RemoteMcpClient };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.NoirMcp = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

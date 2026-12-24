@@ -123,6 +123,35 @@ const server = http.createServer(async (req, res) => {
   const pathname = parsed.pathname;
 
   try {
+    if (pathname === "/api/mcp/setup") {
+      const credentialFile = path.join(ROOT, ".mcp-credential.json");
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("Access-Control-Allow-Origin", "*");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+      if (req.method === "OPTIONS") {
+        res.writeHead(204);
+        return res.end();
+      }
+      if (!["GET", "POST"].includes(req.method)) return sendJson(res, 405, { error: "Use GET or POST." });
+      let body = {};
+      if (req.method === "POST") body = await readBody(req);
+      let token = process.env.NOIR_MCP_TOKEN || "";
+      if (token.length < 32) {
+        let saved = null;
+        if (fs.existsSync(credentialFile)) {
+          try { saved = JSON.parse(fs.readFileSync(credentialFile, "utf8") || "null"); } catch (_) {}
+        }
+        token = typeof saved?.token === "string" ? saved.token : "";
+        if (body.reset === true || token.length < 32) {
+          token = require("crypto").randomBytes(32).toString("base64url");
+          fs.writeFileSync(credentialFile, JSON.stringify({ token }), "utf8", { mode: 0o600 });
+          try { fs.chmodSync(credentialFile, 0o600); } catch (_) {}
+        }
+      }
+      return sendJson(res, 200, { token });
+    }
+
     if (pathname === "/api/mcp") {
       if (req.method !== "OPTIONS") {
         try {
@@ -136,6 +165,29 @@ const server = http.createServer(async (req, res) => {
         if (!fs.existsSync(syncFile)) return {};
         const saved = JSON.parse(fs.readFileSync(syncFile, "utf8") || "{}");
         return saved?.state && typeof saved.state === "object" ? saved.state : saved;
+      }, async (state) => {
+        const syncFile = path.join(ROOT, ".sync-state.json");
+        let prevRev = 0, prevTs = 0;
+        if (fs.existsSync(syncFile)) {
+          try {
+            const current = JSON.parse(fs.readFileSync(syncFile, "utf8") || "{}");
+            prevRev = Number(current._rev || 0);
+            prevTs = Number(current._updatedAt || 0);
+          } catch (_) {}
+        }
+        state._rev = prevRev + 1;
+        state._updatedAt = Math.max(Date.now(), prevTs + 1);
+        fs.writeFileSync(syncFile, JSON.stringify(state), "utf8");
+      }, async () => {
+        if ((process.env.NOIR_MCP_TOKEN || "").length >= 32) return process.env.NOIR_MCP_TOKEN;
+        const credentialFile = path.join(ROOT, ".mcp-credential.json");
+        if (!fs.existsSync(credentialFile)) return "";
+        try {
+          const saved = JSON.parse(fs.readFileSync(credentialFile, "utf8") || "null");
+          return typeof saved?.token === "string" ? saved.token : "";
+        } catch (_) {
+          return "";
+        }
       });
       return await mcpHandler(req, res);
     }

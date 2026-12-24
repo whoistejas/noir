@@ -18,6 +18,15 @@ test("imports multiple remote servers and their authentication headers", () => {
   assert.deepEqual(servers[1].headers, {});
 });
 
+test("builds the copyable outgoing mcpServers configuration", () => {
+  const config = clientApi.buildOutgoingConfig(
+    "https://noir.example",
+    "0123456789012345678901234567890123456789"
+  );
+  assert.equal(config.mcpServers.noir.url, "https://noir.example/api/mcp");
+  assert.equal(config.mcpServers.noir.headers.Authorization.startsWith("Bearer "), true);
+});
+
 test("rejects malformed, unsupported, and unsafe imported configurations", () => {
   assert.throws(() => clientApi.parseImport("{"), /valid JSON/);
   assert.throws(() => clientApi.parseImport('{"mcpServers":{"x":{"command":"node","args":["server.js"]}}}'), /command transport/);
@@ -88,7 +97,7 @@ test("connection failures are safe and never include authentication values", asy
   });
 });
 
-test("outgoing MCP requires a bearer token and exposes only read-only tools", async (t) => {
+test("outgoing MCP requires a bearer token and exposes writable NØIR tools", async (t) => {
   const originalToken = process.env.NOIR_MCP_TOKEN;
   process.env.NOIR_MCP_TOKEN = "this-is-a-test-token-with-at-least-32-chars";
   t.after(() => {
@@ -96,7 +105,11 @@ test("outgoing MCP requires a bearer token and exposes only read-only tools", as
     else process.env.NOIR_MCP_TOKEN = originalToken;
   });
 
-  const handler = createMcpHandler(async () => ({ targets: [{ title: "Test" }], vault: [], projects: [] }));
+  let persistedState = { targets: [{ id: "t_existing", title: "Test" }], curiosity: [], vault: [], projects: [] };
+  const handler = createMcpHandler(
+    async () => persistedState,
+    async (state) => { persistedState = state; }
+  );
   const sendRequest = async (body, authorization = "") => {
     const response = { headers: {}, setHeader(name, value) { this.headers[name] = value; }, writeHead(status) { this.status = status; }, end(text) { this.body = text ? JSON.parse(text) : null; } };
     await handler({ method: "POST", headers: { authorization }, body }, response);
@@ -105,9 +118,19 @@ test("outgoing MCP requires a bearer token and exposes only read-only tools", as
   assert.equal((await sendRequest({ jsonrpc: "2.0", id: 1, method: "initialize" })).status, 401);
   const auth = `Bearer ${process.env.NOIR_MCP_TOKEN}`;
   const toolsResponse = await sendRequest({ jsonrpc: "2.0", id: 1, method: "tools/list" }, auth);
-  assert.equal(toolsResponse.body.result.tools.length, 3);
+  assert.equal(toolsResponse.body.result.tools.length, 13);
+  assert(toolsResponse.body.result.tools.some((tool) => tool.name === "noir_create_target"));
+  assert(toolsResponse.body.result.tools.some((tool) => tool.name === "noir_update_vault_item"));
   const callResponse = await sendRequest({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "noir_list_targets", arguments: {} } }, auth);
   assert.match(callResponse.body.result.content[0].text, /Test/);
+  const createResponse = await sendRequest({
+    jsonrpc: "2.0",
+    id: 3,
+    method: "tools/call",
+    params: { name: "noir_create_target", arguments: { title: "Created by AI", subject: "Physics" } },
+  }, auth);
+  assert.equal(createResponse.body.result.content[0].text.includes("Created by AI"), true);
+  assert.equal(persistedState.targets.some((target) => target.title === "Created by AI"), true);
   const unknown = await sendRequest({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "delete_everything", arguments: {} } }, auth);
   assert.equal(unknown.body.error.code, -32602);
 });
